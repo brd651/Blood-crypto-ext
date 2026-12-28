@@ -1,1 +1,1 @@
-Package { name: "blood_crypto", version: "0.1.0" }
+Package { name: "blood_crypto", version: "1.0.0", ffi: Ffi { symbols: ["syscall", "calloc", "free", "__errno_location"] } }

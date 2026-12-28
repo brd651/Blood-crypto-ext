@@ -1,37 +1,66 @@
-# blood-crypto
+# Blood-crypto 1.0.0
 
-Native Blood 0.0.25 cryptographic convenience package. Early pre-alpha and
-unaudited. Do not use in production without independent review.
+Native Blood wrappers for the pinned compiler's `std.crypto` SHA-256/384/512,
+HMAC, HKDF, AES-128/256-GCM, ChaCha20-Poly1305 and Ed25519 operations.
+Linux x86-64 `getrandom` supplies entropy for explicit key generation.
+The cryptographic implementation remains in the Blood standard library.
 
-The package exposes SHA-256/384/512, HMAC, HKDF extract and expand,
-AES-128/256-GCM, ChaCha20-Poly1305 and Ed25519 signing and verification.
-Operations delegate to Blood's `std.crypto`. Digest and HMAC outputs must
-match the selected hash size. AEAD uses 12-byte nonces and appends a 16-byte
-tag. Never reuse a nonce with the same key. The caller is responsible for
-secure key generation, storage and erasure. Signing accepts a 32-byte seed.
+**Experimental and unaudited.** The wrapper's tests and published known
+answers do not establish constant-time behavior, a security certification
+or independent review of the underlying standard library. Review the pinned
+compiler and standard library before deploying with sensitive data.
 
-The `blood_crypto` package is under `packages/blood_crypto`. The silent
-`crypto_demo.main` checks a digest. Native package tests include SHA and
-HMAC known answers, RFC 5869 HKDF, authenticated encryption rejection and
-Ed25519 verification. The test keys are public fixtures.
+## API
 
-The API follows the existing native TLS implementation's use of Blood
-standard cryptography. See LICENSE and UPSTREAM-NOTICES.md for attribution.
+Import `blood_crypto`. The one-shot `digest` and `hmac` functions require an
+output slice exactly the hash size. `extract` requires a hash-sized output.
+`expand` requires a pseudorandom key at least the hash size and limits output
+to 255 hash blocks. `DigestState` and `MacState` accept successive updates
+and consume the state on finish. Call `destroy` to discard an unfinished
+state. A finish with the wrong output length consumes the state.
 
-## Build on Linux x86-64
+`seal` appends ciphertext and a 16-byte tag. `open` appends plaintext
+only after successful authentication. Both accept a 12-byte nonce. The caller
+must ensure nonce uniqueness for each key. `Key256` and `Nonce` provide
+typed inputs to `seal_key256` and `open_key256` for 256-bit ciphers.
+Destroy owned keys explicitly. `Key256.generate` uses Linux getrandom.
+`random_bytes` preserves the destination on failure. Entropy failures are
+reported as `EntropyUnavailable`. The low-level one-shot APIs remain
+available for callers with their own key management.
 
-Use Blood 0.0.25 with its bundled standard library, Clang 21, GNU Make
-and coreutils. Set `BLOOD` and `BLOOD_CC` if they are outside PATH.
-`make verify` checks the workspace, runs the native tests at one thread,
-repeats them optimized at four threads with underflow guards and runs
-the release example. The example exits silently on success.
+`ed25519_public` and `ed25519_sign` accept a 32-byte seed.
+`ed25519_verify` rejects invalid signatures. Signing appends the signature.
+Keep seeds, keys and intermediate values out of logs. Explicit wiping is
+best effort. Compiler copies, runtime allocations, caller-owned buffers and
+memory snapshots may retain material. The caller owns persistent key storage,
+rotation and nonce policy.
+
+## Build and verify
+
+Use Blood 0.0.25 and its matching standard library, Clang 21, GNU Make
+and coreutils on Linux x86-64. Set `BLOOD` and `BLOOD_CC` if needed.
 
 ```sh
 make verify
-.work/crypto_demo
 ```
 
-For a separate static build, set `RUNTIME` to a local blood-runtime 1.15.0
-checkout and run `make static` with GNU binutils installed. The default
-path is `../blood-runtime`. The target links the example with the native
-Blood Linux host and checks the executable for dynamic dependencies.
+The tests use public known-answer fixtures for SHA, HMAC, HKDF, AES-GCM
+and Ed25519, plus authenticated rejection and incremental comparisons.
+For optional static demo linkage, set `RUNTIME` to a local
+blood-runtime 1.15.0 checkout and run `make static`.
+See LICENSE and UPSTREAM-NOTICES.md for upstream attribution.
+
+Independent review of key handling, standard-library primitives and compiler
+behavior remains outstanding. Document review scope and unresolved findings
+before any production support claim.
+
+The 1.0.0 version covers the wrapper API. Read the
+[functional review](docs/review.md) for the independent fixture coverage
+and the outstanding external audit.
+
+## Release checks
+
+Run `make qualify` to build and check the 1.0.0 artifacts. See the
+[compatibility and validation notes](docs/validation.md) for migration,
+optional test dependencies and known limits. The
+[core API snapshot](docs/api-1.0.txt) records the package grants and declarations.

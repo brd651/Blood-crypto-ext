@@ -50,3 +50,154 @@ test "AEAD authenticates and Ed25519 rejects tampering" {
     assert ed25519_verify(ed25519_public(key),b"message",sig.view_of())
     assert !ed25519_verify(ed25519_public(key),b"changed",sig.view_of())
 }
+
+priv fn nibble(c: u8) -> u8 {
+    if c >= 48 && c <= 57 { return c-48 }
+    if c >= 97 && c <= 102 { return c-87 }
+    255
+}
+priv fn hex_equal(bytes: [u8], hex: [u8]) -> bool {
+    if hex.len != bytes.len*2 { return false }
+    for i in 0..bytes.len {
+        let hi = nibble(hex[2*i])
+        let lo = nibble(hex[2*i+1])
+        if hi > 15 || lo > 15 || bytes[i] != hi*16+lo { return false }
+    }
+    true
+}
+
+test "SHA-384 and SHA-512 abc known answers" {
+    let a: [u8;48] = [0;48]
+    digest(.Sha384,b"abc",mut a)?
+    assert hex_equal(a,b"cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7")
+    let b: [u8;64] = [0;64]
+    digest(.Sha512,b"abc",mut b)?
+    assert hex_equal(b,b"ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+}
+
+test "AES-128-GCM zero key and nonce NIST known answer" {
+    let key: [u8;16] = [0;16]
+    let nonce: [u8;12] = [0;12]
+    let plain: [u8;16] = [0;16]
+    let sealed = std.bytes.Bytes.new()
+    seal(.Aes128Gcm,key,nonce,[],plain,mut sealed)?
+    assert hex_equal(sealed.view_of(),b"0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf")
+    let output = std.bytes.Bytes.new()
+    open(.Aes128Gcm,key,nonce,[],sealed.view_of(),mut output)?
+    assert std.bytes.eq(output.view_of(),plain)
+}
+
+test "invalid lengths preserve caller output" {
+    let out: [u8;31] = [0x55;31]
+    assert (try digest(.Sha256,b"abc",mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_bytes(b"prefix")
+    let nonce: [u8;12] = [0;12]
+    assert (try open(.Aes128Gcm,[],nonce,[],[],mut bytes)) is .Err(.InvalidLength)
+    assert std.bytes.eq(bytes.view_of(),b"prefix")
+}
+
+test "incremental digest and MAC match one shot for each hash" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let expected: [u8;64] = [0;64]
+        let actual: [u8;64] = [0;64]
+        digest(h,b"abcdef",mut expected[0..h.size()])?
+        let d = DigestState.new(h)
+        d.update(b"abc")
+        d.update(b"def")
+        d.finish(mut actual[0..h.size()])?
+        assert std.bytes.eq(expected[0..h.size()],actual[0..h.size()])
+        hmac(h,b"key",b"abcdef",mut expected[0..h.size()])?
+        let m = MacState.new(h,b"key")
+        m.update(b"ab")
+        m.update(b"cdef")
+        m.finish(mut actual[0..h.size()])?
+        assert std.bytes.eq(expected[0..h.size()],actual[0..h.size()])
+    }
+}
+
+test "RFC 8032 Ed25519 empty message known answer" {
+    let seed: [u8;32] = [
+        0x9d,0x61,0xb1,0x9d,0xef,0xfd,0x5a,0x60,0xba,0x84,0x4a,0xf4,0x92,0xec,0x2c,0xc4,
+        0x44,0x49,0xc5,0x69,0x7b,0x32,0x69,0x19,0x70,0x3b,0xac,0x03,0x1c,0xae,0x7f,0x60
+    ]
+    let pk = ed25519_public(seed)
+    assert hex_equal(pk,b"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+    let sig = std.bytes.Bytes.new()
+    ed25519_sign(seed,[],mut sig)
+    assert hex_equal(sig.view_of(),b"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+    assert ed25519_verify(pk,[],sig.view_of())
+}
+
+test "typed keys and nonces preserve authenticated output on rejection" {
+    let bytes: [u8;32] = [7;32]
+    let key = Key256.from_bytes(bytes)
+    defer Key256.destroy(move key)
+    let nonce = Nonce.from_bytes([3;12])
+    let sealed = std.bytes.Bytes.new()
+    seal_key256(.Aes256Gcm,key,nonce,b"aad",b"message",mut sealed)?
+    let plain = std.bytes.Bytes.new()
+    plain.push_bytes(b"prefix")
+    assert (try open_key256(.Aes256Gcm,key,nonce,b"wrong",sealed.view_of(),mut plain)).is_err()
+    assert std.bytes.eq(plain.view_of(),b"prefix")
+    open_key256(.Aes256Gcm,key,nonce,b"aad",sealed.view_of(),mut plain)?
+    assert std.bytes.eq(plain.view_of(),b"prefixmessage")
+}
+
+test "RFC 4231 HMAC SHA-512 case one" {
+    let key: [u8;20] = [0x0b;20]
+    let out: [u8;64] = [0;64]
+    hmac(.Sha512,key,b"Hi There",mut out)?
+    assert hex_equal(out,b"87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
+}
+
+test "Linux entropy and generated key lifecycle" {
+    provide { Entropy, std.Unsafe } {
+        let out: [u8;32] = [0;32]
+        random_bytes(mut out)?
+        let key = Key256.generate()?
+        defer Key256.destroy(move key)
+        let nonce = Nonce.from_bytes([0;12])
+        let sealed = std.bytes.Bytes.new()
+        seal_key256(.ChaCha20Poly1305,key,nonce,[],b"test",mut sealed)?
+        let opened = std.bytes.Bytes.new()
+        open_key256(.ChaCha20Poly1305,key,nonce,[],sealed.view_of(),mut opened)?
+        assert std.bytes.eq(opened.view_of(),b"test")
+            std.mem.volatile_zero(mut out)
+    }
+}
+
+test "simulated entropy failure preserves caller buffer" {
+    provide { Entropy, std.Unsafe } {
+        let out: [u8;32] = [0x55;32]
+        assert (try fill_random(mut out,true)) is .Err(.EntropyUnavailable)
+        for b in out { assert b == 0x55 }
+    }
+}
+
+test "invalid incremental finish consumes state and preserves output" {
+    let out: [u8;31] = [0x55;31]
+    let digest = DigestState.new(.Sha256)
+    digest.update(b"abc")
+    assert (try DigestState.finish(move digest,mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+    let mac = MacState.new(.Sha256,b"key")
+    mac.update(b"abc")
+    assert (try MacState.finish(move mac,mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+}
+
+test "invalid HKDF and cipher parameters preserve output" {
+    let out: [u8;32] = [0x55;32]
+    assert (try expand(.Sha256,[],[],mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+    let short: [u8;31] = [0x55;31]
+    assert (try extract(.Sha256,[],[],mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+    let dst = std.bytes.Bytes.new()
+    dst.push_bytes(b"prefix")
+    let nonce: [u8;12] = [0;12]
+    assert (try seal(.Aes128Gcm,[],nonce,[],b"message",mut dst)) is .Err(.InvalidLength)
+    assert std.bytes.eq(dst.view_of(),b"prefix")
+}

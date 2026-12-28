@@ -9,7 +9,7 @@ pub fn Hash.size(h: Hash) -> u64 {
 }
 
 @derive(Eq, Show, Copy)
-pub enum CryptoError { InvalidLength, InvalidInput, Authentication }
+pub enum CryptoError { InvalidLength, InvalidInput, Authentication, EntropyUnavailable }
 
 /// Write exactly one digest into a caller-owned output slice.
 pub fn digest(h: Hash, data: [u8], mut out: [u8]) fails { CryptoError } {

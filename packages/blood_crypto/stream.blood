@@ -1,0 +1,72 @@
+namespace blood_crypto
+
+/// Incremental SHA-2. Finish or destroy the state once.
+pub linear struct DigestState {
+    priv alg: Hash,
+    priv a: std.crypto.Sha256,
+    priv b: std.crypto.Sha384,
+    priv c: std.crypto.Sha512,
+}
+pub fn DigestState.new(alg: Hash) -> DigestState {
+    DigestState { alg, a: std.crypto.Sha256.new(), b: std.crypto.Sha384.new(), c: std.crypto.Sha512.new() }
+}
+pub fn DigestState.update(mut s: DigestState, data: [u8]) {
+    match s.alg {
+        .Sha256 => s.a.update(data)
+        .Sha384 => s.b.update(data)
+        .Sha512 => s.c.update(data)
+    }
+}
+pub fn DigestState.finish(move s: DigestState, mut out: [u8]) fails { CryptoError } {
+    if out.len != s.alg.size() { DigestState.destroy(move s); fail CryptoError.InvalidLength }
+    match s.alg {
+        .Sha256 => s.a.finish_into(mut out)
+        .Sha384 => s.b.finish_into(mut out)
+        .Sha512 => s.c.finish_into(mut out)
+    }
+    DigestState.destroy(move s)
+}
+pub fn DigestState.destroy(move s: DigestState) {
+    let DigestState { a, b, c, .. } = move s
+    a.wipe()
+    b.wipe()
+    c.wipe()
+}
+
+/// Incremental HMAC. Finishing consumes the state and clears its key-derived states.
+pub linear struct MacState {
+    priv alg: Hash,
+    priv a: std.crypto.HmacSha256,
+    priv b: std.crypto.HmacSha384,
+    priv c: std.crypto.HmacSha512,
+}
+pub fn MacState.new(alg: Hash, key: [u8]) -> MacState {
+    MacState {
+        alg,
+        a: std.crypto.HmacSha256.new(key),
+        b: std.crypto.HmacSha384.new(key),
+        c: std.crypto.HmacSha512.new(key),
+    }
+}
+pub fn MacState.update(mut s: MacState, data: [u8]) {
+    match s.alg {
+        .Sha256 => s.a.update(data)
+        .Sha384 => s.b.update(data)
+        .Sha512 => s.c.update(data)
+    }
+}
+pub fn MacState.finish(move s: MacState, mut out: [u8]) fails { CryptoError } {
+    if out.len != s.alg.size() { MacState.destroy(move s); fail CryptoError.InvalidLength }
+    match s.alg {
+        .Sha256 => s.a.finish_into(mut out)
+        .Sha384 => s.b.finish_into(mut out)
+        .Sha512 => s.c.finish_into(mut out)
+    }
+    MacState.destroy(move s)
+}
+pub fn MacState.destroy(move s: MacState) {
+    let MacState { a, b, c, .. } = move s
+    a.wipe()
+    b.wipe()
+    c.wipe()
+}

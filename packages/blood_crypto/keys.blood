@@ -1,0 +1,65 @@
+namespace blood_crypto
+
+/// Linux getrandom supplies entropy. Cryptographic operations use std.crypto.
+pub extern service Entropy {
+    fn call(n: i64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64 = "syscall"
+    fn alloc(n: u64, size: u64) -> u64 = "calloc"
+    fn free(p: u64) = "free"
+    fn errno() -> u64 = "__errno_location"
+}
+
+pub fn random_bytes(mut out: [u8]) needs { Entropy, std.Unsafe } fails { CryptoError } {
+    fill_random(mut out,false)?
+}
+
+// Private fault injection exercises the same failure path without relying on
+// operating-system entropy failures during the test suite.
+priv fn fill_random(mut out: [u8], unavailable: bool) needs { Entropy, std.Unsafe } fails { CryptoError } {
+    if unavailable { fail CryptoError.EntropyUnavailable }
+    if out.len == 0 { return }
+    let p = Entropy.alloc(1,out.len)
+    if p == 0 { fail CryptoError.InvalidInput }
+    defer {
+        for i in 0..out.len { std.ffi.MutPtr.from_raw<u8>(p+i).write(0) }
+        Entropy.free(p)
+    }
+    let done = 0u64
+    while done < out.len {
+        let n = Entropy.call(318,p+done,out.len-done,0,0,0,0)
+        if n < 0 {
+            if std.ffi.Ptr.from_raw<i32>(Entropy.errno()).read() == 4 { continue }
+            fail CryptoError.EntropyUnavailable
+        }
+        if n == 0 { fail CryptoError.EntropyUnavailable }
+        done += n.to_u64()
+    }
+    for i in 0..out.len { out[i] = std.ffi.Ptr.from_raw<u8>(p+i).read() }
+}
+
+/// A 12-byte AEAD nonce. Uniqueness for each key is the caller's responsibility.
+@derive(Copy)
+pub struct Nonce { priv bytes: [u8;12] }
+pub fn Nonce.from_bytes(bytes: [u8;12]) -> Nonce { Nonce { bytes } }
+
+/// Owns a 256-bit key. Explicitly destroy it when finished.
+pub linear struct Key256 { priv bytes: [u8;32] }
+pub fn Key256.from_bytes(bytes: [u8;32]) -> Key256 { Key256 { bytes } }
+pub fn Key256.generate() -> Key256 needs { Entropy, std.Unsafe } fails { CryptoError } {
+    let bytes: [u8;32] = [0;32]
+    random_bytes(mut bytes)?
+    Key256 { bytes }
+}
+pub fn Key256.destroy(move key: Key256) {
+    let Key256 { bytes } = move key
+    std.mem.volatile_zero(mut bytes)
+}
+pub fn seal_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], plain: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    if c == .Aes128Gcm { fail CryptoError.InvalidLength }
+    seal(c,key.bytes,nonce.bytes,aad,plain,mut out)?
+}
+pub fn open_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], sealed: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    if c == .Aes128Gcm { fail CryptoError.InvalidLength }
+    open(c,key.bytes,nonce.bytes,aad,sealed,mut out)?
+}

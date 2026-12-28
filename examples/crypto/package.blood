@@ -1,6 +1,7 @@
 Package {
     name: "crypto_demo"
+    version: "1.0.0"
     entry: "crypto_demo.main"
     ffi: Ffi {}
-    deps: [Dep { name: "blood_crypto", source: .Path { path: "../../packages/blood_crypto" } }]
+    deps: [Dep { name: "blood_crypto", source: .Path { path: "../../packages/blood_crypto" }, allow_ffi: true }]
 }

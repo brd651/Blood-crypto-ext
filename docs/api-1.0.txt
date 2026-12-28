@@ -1,0 +1,41 @@
+Package { name: "blood_crypto", version: "*", ffi: Ffi { symbols: ["syscall", "calloc", "free", "__errno_location"] } }
+blood_crypto.Cipher | @derive(Eq, Show, Copy) pub enum Cipher { Aes128Gcm, Aes256Gcm, ChaCha20Poly1305 }
+blood_crypto.Cipher.key_size | pub fn Cipher.key_size(c: Cipher) -> u64
+blood_crypto.CryptoError | @derive(Eq, Show, Copy) pub enum CryptoError { InvalidLength, InvalidInput, Authentication, EntropyUnavailable }
+blood_crypto.DigestState | pub linear struct DigestState { priv alg: Hash, priv a: std.crypto.Sha256, priv b: std.crypto.Sha384, priv c: std.crypto.Sha512, }
+blood_crypto.DigestState.destroy | pub fn DigestState.destroy(move s: DigestState)
+blood_crypto.DigestState.finish | pub fn DigestState.finish(move s: DigestState, mut out: [u8]) fails { CryptoError }
+blood_crypto.DigestState.new | pub fn DigestState.new(alg: Hash) -> DigestState
+blood_crypto.DigestState.update | pub fn DigestState.update(mut s: DigestState, data: [u8])
+blood_crypto.Entropy | pub extern service Entropy { fn call(n: i64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64 = "syscall" fn alloc(n: u64, size: u64) -> u64 = "calloc" fn free(p: u64) = "free" fn errno() -> u64 = "__errno_location" }
+blood_crypto.Eq_for_Cipher | impl Eq for blood_crypto.Cipher
+blood_crypto.Eq_for_CryptoError | impl Eq for blood_crypto.CryptoError
+blood_crypto.Eq_for_Hash | impl Eq for blood_crypto.Hash
+blood_crypto.Hash | @derive(Eq, Show, Copy) pub enum Hash { Sha256, Sha384, Sha512 }
+blood_crypto.Hash.size | pub fn Hash.size(h: Hash) -> u64
+blood_crypto.Key256 | pub linear struct Key256 { priv bytes: [u8;32] }
+blood_crypto.Key256.destroy | pub fn Key256.destroy(move key: Key256)
+blood_crypto.Key256.from_bytes | pub fn Key256.from_bytes(bytes: [u8;32]) -> Key256
+blood_crypto.Key256.generate | pub fn Key256.generate() -> Key256 needs { Entropy, std.Unsafe } fails { CryptoError }
+blood_crypto.MacState | pub linear struct MacState { priv alg: Hash, priv a: std.crypto.HmacSha256, priv b: std.crypto.HmacSha384, priv c: std.crypto.HmacSha512, }
+blood_crypto.MacState.destroy | pub fn MacState.destroy(move s: MacState)
+blood_crypto.MacState.finish | pub fn MacState.finish(move s: MacState, mut out: [u8]) fails { CryptoError }
+blood_crypto.MacState.new | pub fn MacState.new(alg: Hash, key: [u8]) -> MacState
+blood_crypto.MacState.update | pub fn MacState.update(mut s: MacState, data: [u8])
+blood_crypto.Nonce | @derive(Copy) pub struct Nonce { priv bytes: [u8;12] }
+blood_crypto.Nonce.from_bytes | pub fn Nonce.from_bytes(bytes: [u8;12]) -> Nonce
+blood_crypto.Show_for_Cipher | impl Show for blood_crypto.Cipher
+blood_crypto.Show_for_CryptoError | impl Show for blood_crypto.CryptoError
+blood_crypto.Show_for_Hash | impl Show for blood_crypto.Hash
+blood_crypto.digest | pub fn digest(h: Hash, data: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto.ed25519_public | pub fn ed25519_public(seed: [u8;32]) -> [u8;32]
+blood_crypto.ed25519_sign | pub fn ed25519_sign(seed: [u8;32], message: [u8], mut out: std.bytes.Bytes)
+blood_crypto.ed25519_verify | pub fn ed25519_verify(key: [u8;32], message: [u8], signature: [u8]) -> bool
+blood_crypto.expand | pub fn expand(h: Hash, prk: [u8], info: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto.extract | pub fn extract(h: Hash, salt: [u8], input: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto.hmac | pub fn hmac(h: Hash, key: [u8], data: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto.open | pub fn open(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], sealed: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto.open_key256 | pub fn open_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], sealed: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto.random_bytes | pub fn random_bytes(mut out: [u8]) needs { Entropy, std.Unsafe } fails { CryptoError }
+blood_crypto.seal | pub fn seal(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto.seal_key256 | pub fn seal_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
