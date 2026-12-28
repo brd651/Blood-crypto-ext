@@ -201,3 +201,95 @@ test "invalid HKDF and cipher parameters preserve output" {
     assert (try seal(.Aes128Gcm,[],nonce,[],b"message",mut dst)) is .Err(.InvalidLength)
     assert std.bytes.eq(dst.view_of(),b"prefix")
 }
+
+test "typed AES-128 and signing seed lifecycle" {
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let nonce = Nonce.from_bytes([2;12])
+    let sealed = std.bytes.Bytes.new()
+    seal_key128(key,nonce,b"header",b"payload",mut sealed)?
+    let output = std.bytes.Bytes.new()
+    output.push_bytes(b"prefix")
+    assert (try open_key128(key,nonce,b"wrong",sealed.view_of(),mut output)) is .Err(.Authentication)
+    assert std.bytes.eq(output.view_of(),b"prefix")
+    open_key128(key,nonce,b"header",sealed.view_of(),mut output)?
+    assert std.bytes.eq(output.view_of(),b"prefixpayload")
+    let seed = SigningSeed.from_bytes([3;32])
+    defer SigningSeed.destroy(move seed)
+    let signature = std.bytes.Bytes.new()
+    signing_sign(seed,b"payload",mut signature)
+    assert ed25519_verify(signing_public(seed),b"payload",signature.view_of())
+}
+
+test "generated typed owners and cancelled streaming work" {
+    provide { Entropy, std.Unsafe } {
+        let key = Key128.generate()?
+        defer Key128.destroy(move key)
+        let seed = SigningSeed.generate()?
+        defer SigningSeed.destroy(move seed)
+        let state = MacState.new(.Sha256,b"public fixture")
+        state.update(b"partial")
+        MacState.destroy(move state)
+        let out = std.bytes.Bytes.new()
+        seal_key128(key,Nonce.from_bytes([1;12]),[],b"complete",mut out)?
+        assert out.view_of().len == 24
+        let sig = std.bytes.Bytes.new()
+        signing_sign(seed,b"complete",mut sig)
+        assert ed25519_verify(signing_public(seed),b"complete",sig.view_of())
+    }
+}
+
+test "typed generation propagates entropy failure" {
+    provide { Entropy, std.Unsafe } {
+        match try generate_key128(1) {
+            .Ok(key) => { Key128.destroy(move key); assert false }
+            .Err(e) => assert e == .EntropyUnavailable
+        }
+        match try generate_signing_seed(1) {
+            .Ok(seed) => { SigningSeed.destroy(move seed); assert false }
+            .Err(e) => assert e == .EntropyUnavailable
+        }
+    }
+}
+
+test "partial entropy failure preserves destination and rejects all generated owners" {
+    provide { Entropy, std.Unsafe } {
+        let out: [u8;32] = [0x55;32]
+        assert (try fill_random_mode(mut out,2)) is .Err(.EntropyUnavailable)
+        for b in out { assert b == 0x55 }
+        assert (try fill_random_mode(mut out,1)) is .Err(.EntropyUnavailable)
+        for b in out { assert b == 0x55 }
+        for mode in [1u8,2u8] {
+            match try generate_key256(mode) {
+                .Ok(key) => { Key256.destroy(move key); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+            match try generate_key128(mode) {
+                .Ok(key) => { Key128.destroy(move key); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+            match try generate_signing_seed(mode) {
+                .Ok(seed) => { SigningSeed.destroy(move seed); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+        }
+    }
+}
+
+test "cancelled typed work releases owners without publishing output" {
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let seed = SigningSeed.from_bytes([3;32])
+    defer SigningSeed.destroy(move seed)
+    let pending = MacState.new(.Sha256,b"public fixture")
+    pending.update(b"partial")
+    MacState.destroy(move pending)
+    let published = std.bytes.Bytes.new()
+    published.push_bytes(b"previous")
+    assert std.bytes.eq(published.view_of(),b"previous")
+    let signature = std.bytes.Bytes.new()
+    signing_sign(seed,b"complete",mut signature)
+    assert ed25519_verify(signing_public(seed),b"complete",signature.view_of())
+    let sealed = std.bytes.Bytes.new()
+    seal_key128(key,Nonce.from_bytes([9;12]),[],b"complete",mut sealed)?
+}

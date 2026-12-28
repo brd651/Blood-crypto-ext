@@ -1,4 +1,16 @@
-# Blood-crypto 1.0.0 compatibility and validation
+# Blood-crypto compatibility and validation
+
+## 1.2.0
+
+The current suite covers typed AES-128 keys and Ed25519 signing seeds,
+cancelled streams and failed entropy reads before and after partial progress.
+The test peer checks native exports and the compiler rejects a key passed
+in place of a signing seed. The test harness needs Python cryptography.
+See [review scope](review.md) for caller responsibilities.
+
+See [release checks](release.md) and the [current API snapshot](api-1.2.txt).
+
+## Historical 1.0.0 baseline
 
 The core API adds typed 256-bit keys, nonces, Linux entropy and
 incremental SHA-2 and HMAC. Consumers upgrading from 0.1.0 must grant the
@@ -16,7 +28,7 @@ AES-GCM key sizes, ChaCha20-Poly1305 and Ed25519.
 **The implementation remains experimental and unaudited.** See the
 [functional review and outstanding work](review.md) before using this package.
 
-## Reproducing the release checks
+### Historical release checks
 
 Linux x86-64, Blood 0.0.25 and its bundled standard library, Clang 21,
 GNU Make, binutils, coreutils and Python 3 were used. Set `BLOOD` and

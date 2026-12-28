@@ -1,4 +1,4 @@
-# Blood-crypto 1.0.0 review status
+# Blood-crypto 1.2.0 review status
 
 The version covers the wrapper API and package layout. All operations remain
 experimental. No independent security audit of this package, Blood 0.0.25,
@@ -14,13 +14,14 @@ its standard library or generated machine code has been completed.
   length and the 255-block bound before calling the provider.
 * The AEAD wrappers check key lengths, carry the nonce as 12 bytes, and
   reject a ciphertext shorter than the tag. The typed 256-bit interface
-  rejects AES-128. The provider handles authentication. Tests compare
+  rejects AES-128. The new Key128 entry points fix the cipher to AES-128-GCM. The provider handles authentication. Tests compare
   prefilled destinations before and after rejection for all three ciphers.
 * Ed25519 uses the provider's public key, signing and verification functions.
-  Fixtures compare exact signatures with a second implementation.
+  SigningSeed and the raw entry points use the same provider. A peer checks
+  native exported signatures, ciphertext and digests.
 * The Linux entropy path retries an interrupted read. It fills temporary
-  storage before copying to the caller. A simulated unavailable source
-  exercises the error contract. This simulation does not reproduce every
+  storage before copying to the caller. The tests simulate failure before
+  any bytes arrive and after a partial read for all three typed owners. This simulation does not reproduce every
   possible kernel or allocator failure.
 
 See [known-answer and failure tests](../packages/blood_crypto/crypto_tests.blood)

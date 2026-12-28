@@ -1,4 +1,6 @@
-# Blood-crypto 1.0.0
+# Blood-crypto 1.2.0
+
+[Release changes](CHANGELOG.md) · [Verification and rollback](docs/release.md) · [Reporting issues](SECURITY.md)
 
 Native Blood wrappers for the pinned compiler's `std.crypto` SHA-256/384/512,
 HMAC, HKDF, AES-128/256-GCM, ChaCha20-Poly1305 and Ed25519 operations.
@@ -35,6 +37,28 @@ best effort. Compiler copies, runtime allocations, caller-owned buffers and
 memory snapshots may retain material. The caller owns persistent key storage,
 rotation and nonce policy.
 
+## Typed owners and streaming
+
+Key128 owns a 16-byte AES-GCM key. Use Key128.from_bytes or
+Key128.generate with the Entropy and std.Unsafe grants. seal_key128 and
+open_key128 select AES-128-GCM directly. SigningSeed owns a 32-byte
+Ed25519 seed. Use SigningSeed.from_bytes or SigningSeed.generate,
+signing_public and signing_sign. Destroy each owner after its final use.
+Use defer with the move into destroy on every exit, including cancellation.
+Nonce uniqueness per encryption key remains the caller's responsibility.
+
+DigestState and MacState accept successive chunks. Finish consumes the
+state and validates the output size. Destroy an unfinished state on
+cancellation. Stage consumer output until the operation succeeds. The
+crypto demo exercises a public fixture stream and typed AES-128 round trip.
+The independent test harness compares typed and streaming operations
+against public peer fixtures.
+
+These interfaces wrap the selected standard-library provider. Functional
+checks and fixture agreement establish compatibility for the tested cases.
+Independent assessment of the provider, compiler, wrapper and application
+is tracked separately in docs/review.md.
+
 ## Build and verify
 
 Use Blood 0.0.25 and its matching standard library, Clang 21, GNU Make
@@ -54,13 +78,13 @@ Independent review of key handling, standard-library primitives and compiler
 behavior remains outstanding. Document review scope and unresolved findings
 before any production support claim.
 
-The 1.0.0 version covers the wrapper API. Read the
+The 1.2.0 version covers the wrapper API. Read the
 [functional review](docs/review.md) for the independent fixture coverage
 and the outstanding external audit.
 
 ## Release checks
 
-Run `make qualify` to build and check the 1.0.0 artifacts. See the
+Run `make qualify` to build and check the 1.2.0 artifacts. See the
 [compatibility and validation notes](docs/validation.md) for migration,
 optional test dependencies and known limits. The
-[core API snapshot](docs/api-1.0.txt) records the package grants and declarations.
+[API snapshot](docs/api-1.2.txt) records the package grants and declarations.

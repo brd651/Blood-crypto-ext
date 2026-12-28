@@ -4,5 +4,23 @@ pub fn main() -> u8 {
     let out: [u8;32] = [0;32]
     blood_crypto.digest(blood_crypto.Hash.Sha256,b"abc",mut out) catch { _ => return 1 }
     if out[0] != 0xba || out[31] != 0xad { return 2 }
+    // Public fixture only. A cancelled stream discards its state.
+    let cancelled = blood_crypto.DigestState.new(.Sha256)
+    cancelled.update(b"a")
+    blood_crypto.DigestState.destroy(move cancelled)
+    let stream = blood_crypto.DigestState.new(.Sha256)
+    stream.update(b"a")
+    stream.update(b"bc")
+    let actual: [u8;32] = [0;32]
+    stream.finish(mut actual) catch { _ => return 3 }
+    if !std.bytes.eq(out,actual) { return 4 }
+    let key = blood_crypto.Key128.from_bytes([7;16])
+    defer blood_crypto.Key128.destroy(move key)
+    let nonce = blood_crypto.Nonce.from_bytes([1;12])
+    let sealed = std.bytes.Bytes.new()
+    blood_crypto.seal_key128(key,nonce,b"fixture",b"abc",mut sealed) catch { _ => return 5 }
+    let opened = std.bytes.Bytes.new()
+    blood_crypto.open_key128(key,nonce,b"fixture",sealed.view_of(),mut opened) catch { _ => return 6 }
+    if !std.bytes.eq(opened.view_of(),b"abc") { return 7 }
     0
 }

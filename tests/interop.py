@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 BLOOD = os.environ.get("BLOOD", "blood")
 
 
+def copy_project(project):
+    shutil.copyfile(ROOT / "workspace.blood", project / "workspace.blood")
+    for directory in ("packages", "examples"):
+        shutil.copytree(ROOT / directory, project / directory)
+
+
 def literal(data):
     return "[" + ",".join(str(b) + "u8" for b in data) + "]"
 
@@ -17,13 +23,54 @@ def literal(data):
 def run_fixtures(source, name):
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
-        shutil.copyfile(ROOT / "workspace.blood", project / "workspace.blood")
-        for directory in ("packages", "examples"):
-            shutil.copytree(ROOT / directory, project / directory)
+        copy_project(project)
         package, = (project / "packages").iterdir()
         (package / "independent_tests.blood").write_text("namespace " + name + "\n\n" + source)
         subprocess.run([BLOOD, "test", name, "--engine", "native", "--release", "--guard=underflow"],
                        cwd=project, check=True, timeout=180)
+
+
+def consume_exports():
+    """Read actual native output with an independent peer using public fixtures."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        copy_project(project)
+        binary = project / "export"
+        subprocess.run([BLOOD, "build", "--release", "crypto_export.main", "-o", str(binary)],
+                       cwd=project, check=True, timeout=180)
+        result = subprocess.run([str(binary)], cwd=project, check=True, timeout=30,
+                                text=True, capture_output=True)
+        if result.stderr:
+            raise AssertionError("unexpected diagnostic output from fixture exporter")
+        lines = iter(result.stdout.splitlines())
+        def read_section(name, size):
+            assert next(lines) == name
+            return bytes(int(next(lines)) for _ in range(size))
+        sealed = read_section("sealed", len(b"public message") + 16)
+        signature = read_section("signature", 64)
+        digest = read_section("digest", 32)
+        assert next(lines, None) is None
+        assert AESGCM(bytes([7]) * 16).decrypt(bytes([2]) * 12, sealed, b"fixture") == b"public message"
+        Ed25519PrivateKey.from_private_bytes(bytes([3]) * 32).public_key().verify(signature, b"public message")
+        assert digest == hashlib.sha256(b"public message").digest()
+
+
+def check_type_boundaries():
+    """Compile intentionally invalid calls without embedding secret material."""
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp)
+        copy_project(project)
+        fixture = project / "packages/blood_crypto/type_negative.blood"
+        fixture.write_text("""namespace blood_crypto
+pub fn invalid_key_type(key: Key128) -> [u8;32] {
+    signing_public(key)
+}
+""")
+        result = subprocess.run([BLOOD, "check"], cwd=project, text=True,
+                                capture_output=True, timeout=180)
+        diagnostic = result.stdout + result.stderr
+        if result.returncode == 0 or "Key128" not in diagnostic or "SigningSeed" not in diagnostic:
+            raise AssertionError("expected typed key mismatch diagnostic")
 
 # Public deterministic fixture data. Standard-library and cryptography peers
 # never link into the shipped library.
@@ -48,6 +95,17 @@ for size, constructor in [(256, hashes.SHA256), (384, hashes.SHA384), (512, hash
  digest(.Sha{size},msg,mut out)?
  assert std.bytes.eq(out,{literal(digest)})
  hmac(.Sha{size},{literal(seed)},msg,mut out)?
+ assert std.bytes.eq(out,{literal(tag)})
+ let stream = DigestState.new(.Sha{size})
+ stream.update(msg[0..0])
+ stream.update(msg[0..17])
+ stream.update(msg[17..137])
+ stream.finish(mut out)?
+ assert std.bytes.eq(out,{literal(digest)})
+ let mac = MacState.new(.Sha{size},{literal(seed)})
+ mac.update(msg[0..17])
+ mac.update(msg[17..137])
+ mac.finish(mut out)?
  assert std.bytes.eq(out,{literal(tag)})
  extract(.Sha{size},b"salt",msg,mut out)?
  let okm = [0u8;79]
@@ -76,6 +134,18 @@ for i, (name, cipher, key) in enumerate([
  open(.{name},key,nonce,b"record",wire,mut correct)?
  assert std.bytes.eq(correct.view_of(),msg)
 }}''')
+    if name == "Aes128Gcm":
+        cases.append(f'''test "typed AES-128 peer fixture" {{
+ let key = Key128.from_bytes({literal(key)})
+ defer Key128.destroy(move key)
+ let nonce = Nonce.from_bytes({literal(nonce)})
+ let sealed = std.bytes.Bytes.new()
+ seal_key128(key,nonce,b"record",{literal(msg)},mut sealed)?
+ assert std.bytes.eq(sealed.view_of(),{literal(wire)})
+ let plain = std.bytes.Bytes.new()
+ open_key128(key,nonce,b"record",{literal(wire)},mut plain)?
+ assert std.bytes.eq(plain.view_of(),{literal(msg)})
+}}''')
 private = Ed25519PrivateKey.from_private_bytes(seed)
 public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 signature = private.sign(msg)
@@ -88,6 +158,14 @@ cases.append(f'''test "independent Ed25519 signature and verification" {{
  ed25519_sign(seed,msg,mut sig)
  assert std.bytes.eq(sig.view_of(),{literal(signature)})
  assert ed25519_verify(public,msg,{literal(signature)})
+ let typed = SigningSeed.from_bytes(seed)
+ defer SigningSeed.destroy(move typed)
+ assert std.bytes.eq(signing_public(typed),public)
+ let typed_sig = std.bytes.Bytes.new()
+ signing_sign(typed,msg,mut typed_sig)
+ assert std.bytes.eq(typed_sig.view_of(),{literal(signature)})
 }}''')
 run_fixtures("\n".join(cases), "blood_crypto")
+consume_exports()
+check_type_boundaries()
 print("PASS seven independent fixture groups")

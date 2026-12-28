@@ -15,7 +15,13 @@ pub fn random_bytes(mut out: [u8]) needs { Entropy, std.Unsafe } fails { CryptoE
 // Private fault injection exercises the same failure path without relying on
 // operating-system entropy failures during the test suite.
 priv fn fill_random(mut out: [u8], unavailable: bool) needs { Entropy, std.Unsafe } fails { CryptoError } {
-    if unavailable { fail CryptoError.EntropyUnavailable }
+    fill_random_mode(mut out,if unavailable { 1u8 } else { 0u8 })?
+}
+
+// Mode 0 uses the kernel. Mode 1 fails immediately. Mode 2 simulates
+// a short successful read into temporary storage followed by failure.
+priv fn fill_random_mode(mut out: [u8], mode: u8) needs { Entropy, std.Unsafe } fails { CryptoError } {
+    if mode == 1 { fail CryptoError.EntropyUnavailable }
     if out.len == 0 { return }
     let p = Entropy.alloc(1,out.len)
     if p == 0 { fail CryptoError.InvalidInput }
@@ -25,6 +31,13 @@ priv fn fill_random(mut out: [u8], unavailable: bool) needs { Entropy, std.Unsaf
     }
     let done = 0u64
     while done < out.len {
+        if mode == 2 {
+            if done != 0 { fail CryptoError.EntropyUnavailable }
+            std.ffi.MutPtr.from_raw<u8>(p).write(0xa5)
+            done = 1
+            if done == out.len { fail CryptoError.EntropyUnavailable }
+            continue
+        }
         let n = Entropy.call(318,p+done,out.len-done,0,0,0,0)
         if n < 0 {
             if std.ffi.Ptr.from_raw<i32>(Entropy.errno()).read() == 4 { continue }
@@ -45,8 +58,11 @@ pub fn Nonce.from_bytes(bytes: [u8;12]) -> Nonce { Nonce { bytes } }
 pub linear struct Key256 { priv bytes: [u8;32] }
 pub fn Key256.from_bytes(bytes: [u8;32]) -> Key256 { Key256 { bytes } }
 pub fn Key256.generate() -> Key256 needs { Entropy, std.Unsafe } fails { CryptoError } {
+    generate_key256(0)?
+}
+priv fn generate_key256(mode: u8) -> Key256 needs { Entropy, std.Unsafe } fails { CryptoError } {
     let bytes: [u8;32] = [0;32]
-    random_bytes(mut bytes)?
+    fill_random_mode(mut bytes,mode)?
     Key256 { bytes }
 }
 pub fn Key256.destroy(move key: Key256) {
@@ -62,4 +78,51 @@ pub fn open_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], sealed: [u8]
                    mut out: std.bytes.Bytes) fails { CryptoError } {
     if c == .Aes128Gcm { fail CryptoError.InvalidLength }
     open(c,key.bytes,nonce.bytes,aad,sealed,mut out)?
+}
+
+/// Owns an AES-128 key. Destroy after the last operation.
+pub linear struct Key128 { priv bytes: [u8;16] }
+pub fn Key128.from_bytes(bytes: [u8;16]) -> Key128 { Key128 { bytes } }
+pub fn Key128.generate() -> Key128 needs { Entropy, std.Unsafe } fails { CryptoError } {
+    generate_key128(0)?
+}
+priv fn generate_key128(mode: u8) -> Key128 needs { Entropy, std.Unsafe } fails { CryptoError } {
+    let bytes: [u8;16] = [0;16]
+    fill_random_mode(mut bytes,mode)?
+    Key128 { bytes }
+}
+pub fn Key128.destroy(move key: Key128) {
+    let Key128 { bytes } = move key
+    std.mem.volatile_zero(mut bytes)
+}
+
+pub fn seal_key128(key: Key128, nonce: Nonce, aad: [u8], plain: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    seal(.Aes128Gcm,key.bytes,nonce.bytes,aad,plain,mut out)?
+}
+pub fn open_key128(key: Key128, nonce: Nonce, aad: [u8], sealed: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    open(.Aes128Gcm,key.bytes,nonce.bytes,aad,sealed,mut out)?
+}
+
+/// Owns an Ed25519 signing seed. Destroy after the last operation.
+pub linear struct SigningSeed { priv bytes: [u8;32] }
+pub fn SigningSeed.from_bytes(bytes: [u8;32]) -> SigningSeed { SigningSeed { bytes } }
+pub fn SigningSeed.generate() -> SigningSeed needs { Entropy, std.Unsafe } fails { CryptoError } {
+    generate_signing_seed(0)?
+}
+priv fn generate_signing_seed(mode: u8) -> SigningSeed needs { Entropy, std.Unsafe } fails { CryptoError } {
+    let bytes: [u8;32] = [0;32]
+    fill_random_mode(mut bytes,mode)?
+    SigningSeed { bytes }
+}
+pub fn SigningSeed.destroy(move seed: SigningSeed) {
+    let SigningSeed { bytes } = move seed
+    std.mem.volatile_zero(mut bytes)
+}
+pub fn signing_public(seed: SigningSeed) -> [u8;32] {
+    ed25519_public(seed.bytes)
+}
+pub fn signing_sign(seed: SigningSeed, message: [u8], mut out: std.bytes.Bytes) {
+    ed25519_sign(seed.bytes,message,mut out)
 }

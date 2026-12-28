@@ -1,0 +1,30 @@
+namespace crypto_export
+
+/// Public test vectors only. This program exports no generated keys.
+pub fn main() -> u8 needs { std.os.Libc } {
+    let key: [u8;16] = [7;16]
+    let nonce: [u8;12] = [2;12]
+    let sealed = std.bytes.Bytes.new()
+    blood_crypto.seal(.Aes128Gcm,key,nonce,b"fixture",b"public message",mut sealed) catch { _ => return 1 }
+    let seed: [u8;32] = [3;32]
+    let signature = std.bytes.Bytes.new()
+    blood_crypto.ed25519_sign(seed,b"public message",mut signature)
+    let digest: [u8;32] = [0;32]
+    let stream = blood_crypto.DigestState.new(.Sha256)
+    stream.update(b"public ")
+    stream.update(b"message")
+    stream.finish(mut digest) catch { _ => return 2 }
+    std.os.print("sealed\n") catch { _ => return 3 }
+    for b in sealed.view_of() {
+        std.os.print("${b}\n") catch { _ => return 3 }
+    }
+    std.os.print("signature\n") catch { _ => return 3 }
+    for b in signature.view_of() {
+        std.os.print("${b}\n") catch { _ => return 3 }
+    }
+    std.os.print("digest\n") catch { _ => return 3 }
+    for b in digest {
+        std.os.print("${b}\n") catch { _ => return 3 }
+    }
+    0
+}
