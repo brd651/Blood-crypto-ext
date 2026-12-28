@@ -30,6 +30,28 @@ pub fn hmac(h: Hash, key: [u8], data: [u8], mut out: [u8]) fails { CryptoError }
     }
 }
 
+/// Verify a full-length tag using the provider's constant-time comparison.
+pub fn verify_mac(h: Hash, key: [u8], data: [u8], tag: [u8]) -> bool {
+    if tag.len != h.size() { return false }
+    match h {
+        .Sha256 => {
+            let state = Sha256Mac.new(key)
+            state.update(data)
+            Sha256Mac.finish_verify(move state,tag)
+        }
+        .Sha384 => {
+            let state = Sha384Mac.new(key)
+            state.update(data)
+            Sha384Mac.finish_verify(move state,tag)
+        }
+        .Sha512 => {
+            let state = Sha512Mac.new(key)
+            state.update(data)
+            Sha512Mac.finish_verify(move state,tag)
+        }
+    }
+}
+
 /// HKDF extract produces a hash-sized pseudorandom key.
 pub fn extract(h: Hash, salt: [u8], input: [u8], mut out: [u8]) fails { CryptoError } {
     if out.len != h.size() { fail CryptoError.InvalidLength }
@@ -49,6 +71,15 @@ pub fn expand(h: Hash, prk: [u8], info: [u8], mut out: [u8]) fails { CryptoError
             Hash.Sha512 => std.crypto.hkdf_sha512_expand_into(prk,info,mut out)?
         }
     } catch { _ => fail CryptoError.InvalidInput }
+}
+
+/// Combined HKDF extract and expand. Output is untouched on invalid length.
+pub fn derive_key(h: Hash, salt: [u8], input: [u8], info: [u8], mut out: [u8]) fails { CryptoError } {
+    if out.len > 255*h.size() { fail CryptoError.InvalidLength }
+    let prk: [u8;64] = [0;64]
+    defer std.mem.volatile_zero(mut prk)
+    extract(h,salt,input,mut prk[0..h.size()])?
+    expand(h,prk[0..h.size()],info,mut out)?
 }
 
 @derive(Eq, Show, Copy)

@@ -51,3 +51,8 @@ interop: check
 qualify:
 	$(MAKE) package
 	$(MAKE) interop
+
+STORAGE ?= ../blood-storage
+.PHONY: nonce-store
+nonce-store:
+	STORAGE="$(abspath $(STORAGE))" python3 tests/nonce_store.py

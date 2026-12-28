@@ -27,6 +27,16 @@ jobs:
           git -C blood-runtime fetch --depth=1 https://github.com/brd651/Blood-runtime.git "$revision"
           git -C blood-runtime checkout --quiet --detach "$revision"
           test "$(git -C blood-runtime rev-parse HEAD)" = "$revision"
+      - uses: actions/checkout@v4
+        with:
+          repository: brd651/Blood-storage
+          ref: v1.3.0
+          path: blood-storage
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
       - name: Install pinned Linux compiler and test peers
         run: |
           sudo apt-get update
@@ -39,9 +49,10 @@ jobs:
           echo "BLOOD_CC=$(command -v clang-18)" >> "$GITHUB_ENV"
       - name: Qualify source, static executable and optional adapters
         run: |
-          PATH="/usr/bin:$PATH" make -C blood-crypto qualify
+          GO="$(command -v go)" PATH="/usr/bin:$PATH" make -C blood-crypto qualify
+          make -C blood-crypto nonce-store
           cd blood-crypto/.work/dist
-          sha256sum -c *-1.2.0-SHA256SUMS
+          sha256sum -c *-1.3.0-SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: blood-crypto-linux-x86_64

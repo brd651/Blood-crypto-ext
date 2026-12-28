@@ -70,3 +70,125 @@ pub fn MacState.destroy(move s: MacState) {
     b.wipe()
     c.wipe()
 }
+
+/// Consume the state on all paths. Only full-length tags are accepted.
+pub fn MacState.finish_verify(move s: MacState, tag: [u8]) -> bool {
+    if tag.len != s.alg.size() { MacState.destroy(move s); return false }
+    let expected: [u8;64] = [0;64]
+    defer std.mem.volatile_zero(mut expected)
+    let size = s.alg.size()
+    MacState.finish(move s,mut expected[0..size]) catch { _ => return false }
+    std.crypto.ct_eq(expected[0..size],tag)
+}
+
+/// Algorithm-specific owners retain only the selected provider state.
+pub linear struct Sha256Digest { priv state: std.crypto.Sha256 }
+pub fn Sha256Digest.new() -> Sha256Digest {
+    Sha256Digest { state: std.crypto.Sha256.new() }
+}
+pub fn Sha256Digest.update(mut s: Sha256Digest, data: [u8]) { s.state.update(data) }
+pub fn Sha256Digest.finish(move s: Sha256Digest, mut out: [u8]) fails { CryptoError } {
+    if out.len != 32 { Sha256Digest.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha256Digest.destroy(move s)
+}
+pub fn Sha256Digest.destroy(move s: Sha256Digest) {
+    let Sha256Digest { state } = move s
+    state.wipe()
+}
+
+pub linear struct Sha256Mac { priv state: std.crypto.HmacSha256 }
+pub fn Sha256Mac.new(key: [u8]) -> Sha256Mac {
+    Sha256Mac { state: std.crypto.HmacSha256.new(key) }
+}
+pub fn Sha256Mac.update(mut s: Sha256Mac, data: [u8]) { s.state.update(data) }
+pub fn Sha256Mac.finish(move s: Sha256Mac, mut out: [u8]) fails { CryptoError } {
+    if out.len != 32 { Sha256Mac.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha256Mac.destroy(move s)
+}
+pub fn Sha256Mac.destroy(move s: Sha256Mac) {
+    let Sha256Mac { state } = move s
+    state.wipe()
+}
+pub fn Sha256Mac.finish_verify(move s: Sha256Mac, tag: [u8]) -> bool {
+    if tag.len != 32 { Sha256Mac.destroy(move s); return false }
+    let expected: [u8;32] = [0;32]
+    defer std.mem.volatile_zero(mut expected)
+    Sha256Mac.finish(move s,mut expected) catch { _ => return false }
+    std.crypto.ct_eq(expected,tag)
+}
+
+pub linear struct Sha384Digest { priv state: std.crypto.Sha384 }
+pub fn Sha384Digest.new() -> Sha384Digest {
+    Sha384Digest { state: std.crypto.Sha384.new() }
+}
+pub fn Sha384Digest.update(mut s: Sha384Digest, data: [u8]) { s.state.update(data) }
+pub fn Sha384Digest.finish(move s: Sha384Digest, mut out: [u8]) fails { CryptoError } {
+    if out.len != 48 { Sha384Digest.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha384Digest.destroy(move s)
+}
+pub fn Sha384Digest.destroy(move s: Sha384Digest) {
+    let Sha384Digest { state } = move s
+    state.wipe()
+}
+
+pub linear struct Sha384Mac { priv state: std.crypto.HmacSha384 }
+pub fn Sha384Mac.new(key: [u8]) -> Sha384Mac {
+    Sha384Mac { state: std.crypto.HmacSha384.new(key) }
+}
+pub fn Sha384Mac.update(mut s: Sha384Mac, data: [u8]) { s.state.update(data) }
+pub fn Sha384Mac.finish(move s: Sha384Mac, mut out: [u8]) fails { CryptoError } {
+    if out.len != 48 { Sha384Mac.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha384Mac.destroy(move s)
+}
+pub fn Sha384Mac.destroy(move s: Sha384Mac) {
+    let Sha384Mac { state } = move s
+    state.wipe()
+}
+pub fn Sha384Mac.finish_verify(move s: Sha384Mac, tag: [u8]) -> bool {
+    if tag.len != 48 { Sha384Mac.destroy(move s); return false }
+    let expected: [u8;48] = [0;48]
+    defer std.mem.volatile_zero(mut expected)
+    Sha384Mac.finish(move s,mut expected) catch { _ => return false }
+    std.crypto.ct_eq(expected,tag)
+}
+
+pub linear struct Sha512Digest { priv state: std.crypto.Sha512 }
+pub fn Sha512Digest.new() -> Sha512Digest {
+    Sha512Digest { state: std.crypto.Sha512.new() }
+}
+pub fn Sha512Digest.update(mut s: Sha512Digest, data: [u8]) { s.state.update(data) }
+pub fn Sha512Digest.finish(move s: Sha512Digest, mut out: [u8]) fails { CryptoError } {
+    if out.len != 64 { Sha512Digest.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha512Digest.destroy(move s)
+}
+pub fn Sha512Digest.destroy(move s: Sha512Digest) {
+    let Sha512Digest { state } = move s
+    state.wipe()
+}
+
+pub linear struct Sha512Mac { priv state: std.crypto.HmacSha512 }
+pub fn Sha512Mac.new(key: [u8]) -> Sha512Mac {
+    Sha512Mac { state: std.crypto.HmacSha512.new(key) }
+}
+pub fn Sha512Mac.update(mut s: Sha512Mac, data: [u8]) { s.state.update(data) }
+pub fn Sha512Mac.finish(move s: Sha512Mac, mut out: [u8]) fails { CryptoError } {
+    if out.len != 64 { Sha512Mac.destroy(move s); fail CryptoError.InvalidLength }
+    s.state.finish_into(mut out)
+    Sha512Mac.destroy(move s)
+}
+pub fn Sha512Mac.destroy(move s: Sha512Mac) {
+    let Sha512Mac { state } = move s
+    state.wipe()
+}
+pub fn Sha512Mac.finish_verify(move s: Sha512Mac, tag: [u8]) -> bool {
+    if tag.len != 64 { Sha512Mac.destroy(move s); return false }
+    let expected: [u8;64] = [0;64]
+    defer std.mem.volatile_zero(mut expected)
+    Sha512Mac.finish(move s,mut expected) catch { _ => return false }
+    std.crypto.ct_eq(expected,tag)
+}

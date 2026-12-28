@@ -1,5 +1,17 @@
 # Blood-crypto compatibility and validation
 
+## 1.3.0
+
+The peer suite requires Python cryptography and Go 1.27.5 for public
+known answers. Run `make nonce-store STORAGE=../blood-storage` separately
+with Blood-storage 1.3.0. The native adapter exercise uses a disposable
+log and simulates a separate registry. Production registry durability,
+independent assessment and guarantees about compiler temporaries remain
+outside these functional checks.
+
+See the [1.3 API snapshot](api-1.3.txt), [migration notes](../CHANGELOG.md)
+and [release checks](release.md).
+
 ## 1.2.0
 
 The current suite covers typed AES-128 keys and Ed25519 signing seeds,
@@ -8,7 +20,7 @@ The test peer checks native exports and the compiler rejects a key passed
 in place of a signing seed. The test harness needs Python cryptography.
 See [review scope](review.md) for caller responsibilities.
 
-See [release checks](release.md) and the [current API snapshot](api-1.2.txt).
+See [release checks](release.md) and the [1.2 API snapshot](api-1.2.txt).
 
 ## Historical 1.0.0 baseline
 

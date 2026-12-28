@@ -1,0 +1,81 @@
+namespace blood_nonce_store
+
+priv fn refused(mut db: blood_storage.Store, witness: Anchor, count: u64) -> bool
+ needs { blood_storage.Native } {
+ let pending = reserve(mut db,witness,count) catch { _ => return true }
+ pending.discard()
+ false
+}
+
+test "allocation survives writer restart and rejects rollback and lost acknowledgement" {
+ provide { blood_storage.Native } {
+  let path = c"nonce-witness.bst"
+  let old = c"nonce-before.bst"
+  let dir = blood_storage.Native.open(257,-100,c".",0x90000,0).to_i32()
+  assert dir >= 0
+  defer { let _ = blood_storage.Native.close(3,dir) }
+  let id = blood_crypto.KeyIdentity.new([12u8;16],9)
+  let prefix = [24u8;4]
+  let db = blood_storage.create_at(dir,path)?
+  defer { let _ = try blood_storage.remove(path) }
+  let ack = Anchor { identity: id, prefix, next_sequence: 0 }
+  {
+   defer { let _ = try blood_storage.close(move db) }
+   assert refused(mut db,ack,1)
+   ack = provision_new(mut db,id,prefix)?
+   let duplicate: Option<Anchor> = try provision_new(mut db,id,prefix)
+   assert duplicate.is_none()
+   assert refused(mut db,ack,0)
+   blood_storage.checkpoint(db,old)?
+   let request = reserve(mut db,ack,4)?
+   // Simulate a successful independent compare-and-set with a public fixture.
+   ack = request.target()
+   let writer = request.activate(ack)?
+   defer writer.discard()
+   assert writer.next_sequence() is .Some(0)
+   let raw = blood_crypto.Key128.from_bytes([7u8;16])
+   let key = blood_crypto.ManagedKey128.new(move raw,id)
+   defer key.destroy()
+   let nonce = writer.issue()?
+   let sealed = std.bytes.Bytes.new()
+   blood_crypto.seal_reserved128(key,move nonce,b"header",b"message",mut sealed)?
+   let wire_nonce = [0u8;12]
+   for i in 0..4 { wire_nonce[i] = prefix[i] }
+   let clear = std.bytes.Bytes.new()
+   blood_crypto.open(.Aes128Gcm,[7u8;16],wire_nonce,b"header",sealed.view_of(),mut clear)?
+   assert std.bytes.eq(clear.view_of(),b"message")
+   let abandoned = writer.issue()?
+   abandoned.discard()
+   // The next writer must skip the cancelled and unissued part of the range.
+   assert ack.next_sequence == 4
+  }
+  defer { let _ = try blood_storage.remove(old) }
+  {
+   let stale = blood_storage.open(old)?
+   defer { let _ = try blood_storage.close(move stale) }
+   assert refused(mut stale,ack,1)
+  }
+  {
+   let db2 = blood_storage.open(path)?
+   defer { let _ = try blood_storage.close(move db2) }
+   let other = Anchor { identity: blood_crypto.KeyIdentity.new([12u8;16],10),
+                        prefix, next_sequence: 4 }
+   assert refused(mut db2,other,1)
+   assert refused(mut db2,ack,std.u64.MAX)
+   let pending = reserve(mut db2,ack,1)?
+   let updated = pending.target()
+   let second = pending.activate(updated)?
+   defer second.discard()
+   assert second.next_sequence() is .Some(4)
+   let n = second.issue()?
+   n.discard()
+   assert second.next_sequence().is_none()
+   let lost = reserve(mut db2,updated,1)?
+   match try lost.activate(updated) {
+    .Ok(invalid) => { invalid.discard(); assert false },
+    .Err(e) => assert e is .Diverged,
+   }
+   assert refused(mut db2,updated,1)
+  }
+ }
+}

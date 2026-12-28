@@ -62,6 +62,7 @@ pub fn Key256.generate() -> Key256 needs { Entropy, std.Unsafe } fails { CryptoE
 }
 priv fn generate_key256(mode: u8) -> Key256 needs { Entropy, std.Unsafe } fails { CryptoError } {
     let bytes: [u8;32] = [0;32]
+    defer std.mem.volatile_zero(mut bytes)
     fill_random_mode(mut bytes,mode)?
     Key256 { bytes }
 }
@@ -88,6 +89,7 @@ pub fn Key128.generate() -> Key128 needs { Entropy, std.Unsafe } fails { CryptoE
 }
 priv fn generate_key128(mode: u8) -> Key128 needs { Entropy, std.Unsafe } fails { CryptoError } {
     let bytes: [u8;16] = [0;16]
+    defer std.mem.volatile_zero(mut bytes)
     fill_random_mode(mut bytes,mode)?
     Key128 { bytes }
 }
@@ -113,6 +115,7 @@ pub fn SigningSeed.generate() -> SigningSeed needs { Entropy, std.Unsafe } fails
 }
 priv fn generate_signing_seed(mode: u8) -> SigningSeed needs { Entropy, std.Unsafe } fails { CryptoError } {
     let bytes: [u8;32] = [0;32]
+    defer std.mem.volatile_zero(mut bytes)
     fill_random_mode(mut bytes,mode)?
     SigningSeed { bytes }
 }

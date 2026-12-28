@@ -293,3 +293,199 @@ test "cancelled typed work releases owners without publishing output" {
     let sealed = std.bytes.Bytes.new()
     seal_key128(key,Nonce.from_bytes([9;12]),[],b"complete",mut sealed)?
 }
+
+test "full length MAC verification and consuming finish" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let tag: [u8;64] = [0;64]
+        hmac(h,b"public key",b"message",mut tag[0..h.size()])?
+        assert verify_mac(h,b"public key",b"message",tag[0..h.size()])
+        assert !verify_mac(h,b"other",b"message",tag[0..h.size()])
+        assert !verify_mac(h,b"public key",b"message",[])
+        let state = MacState.new(h,b"public key")
+        state.update(b"mes")
+        state.update(b"sage")
+        assert MacState.finish_verify(move state,tag[0..h.size()])
+        tag[0] ^= 1
+        assert !verify_mac(h,b"public key",b"message",tag[0..h.size()])
+        tag[0] ^= 1
+        tag[h.size()-1] ^= 1
+        let rejected = MacState.new(h,b"public key")
+        rejected.update(b"message")
+        assert !MacState.finish_verify(move rejected,tag[0..h.size()])
+        let short = MacState.new(h,b"public key")
+        assert !MacState.finish_verify(move short,tag[0..h.size()-1])
+    }
+}
+
+
+test "Sha256Digest selected provider state lifecycle" {
+    let state = Sha256Digest.new()
+    state.update(b"abc")
+    let out: [u8;32] = [0;32]
+    state.finish(mut out)?
+    let expected: [u8;32] = [0;32]
+    digest(.Sha256,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha256Digest.new()
+    cancelled.update(b"partial")
+    Sha256Digest.destroy(move cancelled)
+    let invalid = Sha256Digest.new()
+    let short: [u8;31] = [0x55;31]
+    assert (try Sha256Digest.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha256Mac selected provider state lifecycle" {
+    let state = Sha256Mac.new(b"public key")
+    state.update(b"abc")
+    let out: [u8;32] = [0;32]
+    state.finish(mut out)?
+    let expected: [u8;32] = [0;32]
+    hmac(.Sha256,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha256Mac.new(b"public key")
+    cancelled.update(b"partial")
+    Sha256Mac.destroy(move cancelled)
+    let invalid = Sha256Mac.new(b"public key")
+    let short: [u8;31] = [0x55;31]
+    assert (try Sha256Mac.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha256Mac full tag verification" {
+    let tag: [u8;32] = [0;32]
+    hmac(.Sha256,b"public key",b"abc",mut tag)?
+    let state = Sha256Mac.new(b"public key")
+    state.update(b"abc")
+    assert Sha256Mac.finish_verify(move state,tag)
+    let invalid = Sha256Mac.new(b"public key")
+    assert !Sha256Mac.finish_verify(move invalid,[])
+}
+
+test "Sha384Digest selected provider state lifecycle" {
+    let state = Sha384Digest.new()
+    state.update(b"abc")
+    let out: [u8;48] = [0;48]
+    state.finish(mut out)?
+    let expected: [u8;48] = [0;48]
+    digest(.Sha384,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha384Digest.new()
+    cancelled.update(b"partial")
+    Sha384Digest.destroy(move cancelled)
+    let invalid = Sha384Digest.new()
+    let short: [u8;47] = [0x55;47]
+    assert (try Sha384Digest.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha384Mac selected provider state lifecycle" {
+    let state = Sha384Mac.new(b"public key")
+    state.update(b"abc")
+    let out: [u8;48] = [0;48]
+    state.finish(mut out)?
+    let expected: [u8;48] = [0;48]
+    hmac(.Sha384,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha384Mac.new(b"public key")
+    cancelled.update(b"partial")
+    Sha384Mac.destroy(move cancelled)
+    let invalid = Sha384Mac.new(b"public key")
+    let short: [u8;47] = [0x55;47]
+    assert (try Sha384Mac.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha384Mac full tag verification" {
+    let tag: [u8;48] = [0;48]
+    hmac(.Sha384,b"public key",b"abc",mut tag)?
+    let state = Sha384Mac.new(b"public key")
+    state.update(b"abc")
+    assert Sha384Mac.finish_verify(move state,tag)
+    let invalid = Sha384Mac.new(b"public key")
+    assert !Sha384Mac.finish_verify(move invalid,[])
+}
+
+test "Sha512Digest selected provider state lifecycle" {
+    let state = Sha512Digest.new()
+    state.update(b"abc")
+    let out: [u8;64] = [0;64]
+    state.finish(mut out)?
+    let expected: [u8;64] = [0;64]
+    digest(.Sha512,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha512Digest.new()
+    cancelled.update(b"partial")
+    Sha512Digest.destroy(move cancelled)
+    let invalid = Sha512Digest.new()
+    let short: [u8;63] = [0x55;63]
+    assert (try Sha512Digest.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha512Mac selected provider state lifecycle" {
+    let state = Sha512Mac.new(b"public key")
+    state.update(b"abc")
+    let out: [u8;64] = [0;64]
+    state.finish(mut out)?
+    let expected: [u8;64] = [0;64]
+    hmac(.Sha512,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = Sha512Mac.new(b"public key")
+    cancelled.update(b"partial")
+    Sha512Mac.destroy(move cancelled)
+    let invalid = Sha512Mac.new(b"public key")
+    let short: [u8;63] = [0x55;63]
+    assert (try Sha512Mac.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha512Mac full tag verification" {
+    let tag: [u8;64] = [0;64]
+    hmac(.Sha512,b"public key",b"abc",mut tag)?
+    let state = Sha512Mac.new(b"public key")
+    state.update(b"abc")
+    assert Sha512Mac.finish_verify(move state,tag)
+    let invalid = Sha512Mac.new(b"public key")
+    assert !Sha512Mac.finish_verify(move invalid,[])
+}
+
+test "combined HKDF agrees with separate calls and rejects excess" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let prk: [u8;64] = [0;64]
+        let expected: [u8;79] = [0;79]
+        let actual: [u8;79] = [0;79]
+        extract(h,b"salt",b"input",mut prk[0..h.size()])?
+        expand(h,prk[0..h.size()],b"info",mut expected)?
+        derive_key(h,b"salt",b"input",b"info",mut actual)?
+        assert std.bytes.eq(expected,actual)
+    }
+    let too_long: [u8;8161] = [0x55;8161]
+    assert (try derive_key(.Sha256,[],[],[],mut too_long)) is .Err(.InvalidLength)
+    for b in too_long { assert b == 0x55 }
+}
+
+test "committed nonce reservation binds identity and burns abandoned values" {
+    let identity = KeyIdentity.new([1;16],7)
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let managed = ManagedKey128.new(Key128.from_bytes([7;16]),identity)
+    defer ManagedKey128.destroy(move managed)
+    let abandoned = NonceReservation.from_committed(identity,[4;4],10)?
+    NonceReservation.discard(move abandoned)
+    let next = NonceReservation.from_committed(identity,[4;4],11)?
+    let sealed = std.bytes.Bytes.new()
+    seal_reserved128(managed,move next,[],b"message",mut sealed)?
+    let expected = std.bytes.Bytes.new()
+    let nonce = Nonce.from_bytes([4,4,4,4,0,0,0,0,0,0,0,11])
+    seal_key128(key,nonce,[],b"message",mut expected)?
+    assert std.bytes.eq(sealed.view_of(),expected.view_of())
+    let wrong = NonceReservation.from_committed(identity,[4;4],12)?
+    let other = KeyIdentity.new([1;16],8)
+    let unchanged = std.bytes.Bytes.new()
+    unchanged.push_bytes(b"prefix")
+    let wrong_owner = ManagedKey128.new(Key128.from_bytes([8;16]),other)
+    defer ManagedKey128.destroy(move wrong_owner)
+    assert (try seal_reserved128(wrong_owner,move wrong,[],b"message",mut unchanged)) is .Err(.InvalidInput)
+    assert std.bytes.eq(unchanged.view_of(),b"prefix")
+}

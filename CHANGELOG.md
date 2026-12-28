@@ -1,5 +1,16 @@
 # Blood-crypto
 
+## 1.3.0
+
+Add full-length MAC verification, selected digest and MAC states,
+single-call HKDF and linear reservations bound to managed keys.
+Provide an optional Blood-storage adapter for durably reserving ranges.
+
+Existing raw APIs remain available. See the [functional contract](docs/functional-contract.md)
+for cleanup scope. The [reservation adapter](adapters/nonce_store/README.md)
+requires an independently durable high-water mark to detect rollback.
+A restored log alone cannot establish nonce uniqueness.
+
 ## 1.2.0
 
 Adds typed AES-128 and signing seed owners, failed generation checks, incremental lifecycle coverage and two-way peer fixtures. Use unique nonces for each key. The native provider and compiler have no independent assessment in this release.

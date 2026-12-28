@@ -1,0 +1,74 @@
+namespace blood_crypto
+
+/// Public identifier and generation of a key managed by the caller.
+@derive(Copy, Eq)
+pub struct KeyIdentity { priv id: [u8;16], priv generation: u64 }
+pub fn KeyIdentity.new(id: [u8;16], generation: u64) -> KeyIdentity {
+    KeyIdentity { id, generation }
+}
+pub fn KeyIdentity.id(identity: KeyIdentity) -> [u8;16] { identity.id }
+pub fn KeyIdentity.generation(identity: KeyIdentity) -> u64 { identity.generation }
+
+/// Bind identity to the owned key at provisioning. Never relabel reused keys.
+pub linear struct ManagedKey128 { priv key: Key128, priv identity: KeyIdentity }
+pub fn ManagedKey128.new(move key: Key128, identity: KeyIdentity) -> ManagedKey128 {
+    ManagedKey128 { key: move key, identity }
+}
+pub fn ManagedKey128.destroy(move key: ManagedKey128) {
+    let ManagedKey128 { key: inner, .. } = move key
+    Key128.destroy(move inner)
+}
+pub linear struct ManagedKey256 { priv key: Key256, priv identity: KeyIdentity }
+pub fn ManagedKey256.new(move key: Key256, identity: KeyIdentity) -> ManagedKey256 {
+    ManagedKey256 { key: move key, identity }
+}
+pub fn ManagedKey256.destroy(move key: ManagedKey256) {
+    let ManagedKey256 { key: inner, .. } = move key
+    Key256.destroy(move inner)
+}
+
+/// A single committed allocation from the caller's durable reservation service.
+/// The service must persist each allocation before returning it, serialize
+/// competing writers and prevent reuse after restore. Abandoned values are burned.
+pub linear struct NonceReservation {
+    priv identity: KeyIdentity,
+    priv prefix: [u8;4],
+    priv sequence: u64,
+}
+
+/// Construct only from an allocation already durably committed by the caller.
+/// The prefix and sequence together must be unique for the actual key.
+pub fn NonceReservation.from_committed(identity: KeyIdentity, prefix: [u8;4], sequence: u64)
+    -> NonceReservation fails { CryptoError } {
+    if sequence == 0xffffffffffffffffu64 { fail CryptoError.InvalidInput }
+    NonceReservation { identity, prefix, sequence }
+}
+
+pub fn NonceReservation.discard(move reservation: NonceReservation) {
+    let NonceReservation { .. } = move reservation
+}
+
+priv fn consume_nonce(identity: KeyIdentity, move reservation: NonceReservation)
+    -> Nonce fails { CryptoError } {
+    let NonceReservation { identity: allocated, prefix, sequence } = move reservation
+    if allocated != identity { fail CryptoError.InvalidInput }
+    let bytes: [u8;12] = [0;12]
+    for i in 0..4 { bytes[i] = prefix[i] }
+    for i in 0..8 { bytes[4+i] = ((sequence >> (8*(7-i))) & 255).to_u8() }
+    Nonce.from_bytes(bytes)
+}
+
+/// Seal with a single-use reservation. Failures also consume the reservation.
+pub fn seal_reserved256(c: Cipher, key: ManagedKey256,
+    move reservation: NonceReservation, aad: [u8], plain: [u8], mut out: std.bytes.Bytes)
+    fails { CryptoError } {
+    let nonce = consume_nonce(key.identity,move reservation)?
+    seal_key256(c,key.key,nonce,aad,plain,mut out)?
+}
+
+pub fn seal_reserved128(key: ManagedKey128,
+    move reservation: NonceReservation, aad: [u8], plain: [u8], mut out: std.bytes.Bytes)
+    fails { CryptoError } {
+    let nonce = consume_nonce(key.identity,move reservation)?
+    seal_key128(key.key,nonce,aad,plain,mut out)?
+}
