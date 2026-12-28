@@ -1,0 +1,101 @@
+namespace blood_crypto_ext
+
+test "incremental digest and MAC match one shot for each hash" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let expected: [u8;64] = [0;64]
+        let actual: [u8;64] = [0;64]
+        digest(h,b"abcdef",mut expected[0..h.size()])?
+        let d = DigestState.new(h)
+        d.update(b"abc")
+        d.update(b"def")
+        d.finish(mut actual[0..h.size()])?
+        assert std.bytes.eq(expected[0..h.size()],actual[0..h.size()])
+        hmac(h,b"key",b"abcdef",mut expected[0..h.size()])?
+        let m = MacState.new(h,b"key")
+        m.update(b"ab")
+        m.update(b"cdef")
+        m.finish(mut actual[0..h.size()])?
+        assert std.bytes.eq(expected[0..h.size()],actual[0..h.size()])
+    }
+}
+
+test "invalid incremental finish consumes state and preserves output" {
+    let out: [u8;31] = [0x55;31]
+    let digest = DigestState.new(.Sha256)
+    digest.update(b"abc")
+    assert (try DigestState.finish(move digest,mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+    let mac = MacState.new(.Sha256,b"key")
+    mac.update(b"abc")
+    assert (try MacState.finish(move mac,mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+}
+
+test "cancelled typed work releases owners without publishing output" {
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let seed = SigningSeed.from_bytes([3;32])
+    defer SigningSeed.destroy(move seed)
+    let pending = MacState.new(.Sha256,b"public fixture")
+    pending.update(b"partial")
+    MacState.destroy(move pending)
+    let published = std.bytes.Bytes.new()
+    published.push_bytes(b"previous")
+    assert std.bytes.eq(published.view_of(),b"previous")
+    let signature = std.bytes.Bytes.new()
+    signing_sign(seed,b"complete",mut signature)
+    assert std.crypto.ed25519_verify_bytes(signing_public(seed),b"complete",signature.view_of()) is std.crypto.SignatureCheck.Valid
+    let sealed = std.bytes.Bytes.new()
+    seal_key128(key,Nonce.from_bytes([9;12]),[],b"complete",mut sealed)?
+}
+
+test "Sha256Digest selected provider state lifecycle" {
+    let state = DigestState.new(.Sha256)
+    state.update(b"abc")
+    let out: [u8;32] = [0;32]
+    state.finish(mut out)?
+    let expected: [u8;32] = [0;32]
+    digest(.Sha256,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = DigestState.new(.Sha256)
+    cancelled.update(b"partial")
+    DigestState.destroy(move cancelled)
+    let invalid = DigestState.new(.Sha256)
+    let short: [u8;31] = [0x55;31]
+    assert (try DigestState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha384Digest selected provider state lifecycle" {
+    let state = DigestState.new(.Sha384)
+    state.update(b"abc")
+    let out: [u8;48] = [0;48]
+    state.finish(mut out)?
+    let expected: [u8;48] = [0;48]
+    digest(.Sha384,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = DigestState.new(.Sha384)
+    cancelled.update(b"partial")
+    DigestState.destroy(move cancelled)
+    let invalid = DigestState.new(.Sha384)
+    let short: [u8;47] = [0x55;47]
+    assert (try DigestState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha512Digest selected provider state lifecycle" {
+    let state = DigestState.new(.Sha512)
+    state.update(b"abc")
+    let out: [u8;64] = [0;64]
+    state.finish(mut out)?
+    let expected: [u8;64] = [0;64]
+    digest(.Sha512,b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = DigestState.new(.Sha512)
+    cancelled.update(b"partial")
+    DigestState.destroy(move cancelled)
+    let invalid = DigestState.new(.Sha512)
+    let short: [u8;63] = [0x55;63]
+    assert (try DigestState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}

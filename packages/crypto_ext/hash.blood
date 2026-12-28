@@ -1,0 +1,21 @@
+namespace blood_crypto_ext
+
+@derive(Eq, Show, Copy)
+pub enum Hash { Sha256, Sha384, Sha512 }
+
+pub fn Hash.size(h: Hash) -> u64 {
+    match h { Hash.Sha256 => 32, Hash.Sha384 => 48, Hash.Sha512 => 64 }
+}
+
+@derive(Eq, Show, Copy)
+pub enum CryptoError { InvalidLength, InvalidInput, Authentication, EntropyUnavailable }
+
+/// Write exactly one digest into a caller-owned output slice.
+pub fn digest(h: Hash, data: [u8], mut out: [u8]) fails { CryptoError } {
+    if out.len != h.size() { fail CryptoError.InvalidLength }
+    match h {
+        Hash.Sha256 => std.crypto.sha256_into(data,mut out)
+        Hash.Sha384 => std.crypto.sha384_into(data,mut out)
+        Hash.Sha512 => std.crypto.sha512_into(data,mut out)
+    }
+}

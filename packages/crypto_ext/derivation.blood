@@ -1,0 +1,31 @@
+namespace blood_crypto_ext
+
+/// HKDF extract produces a hash-sized pseudorandom key.
+pub fn extract(h: Hash, salt: [u8], input: [u8], mut out: [u8]) fails { CryptoError } {
+    if out.len != h.size() { fail CryptoError.InvalidLength }
+    match h {
+        Hash.Sha256 => std.crypto.hkdf_sha256_extract_into(salt,input,mut out)
+        Hash.Sha384 => std.crypto.hkdf_sha384_extract_into(salt,input,mut out)
+        Hash.Sha512 => std.crypto.hkdf_sha512_extract_into(salt,input,mut out)
+    }
+}
+
+pub fn expand(h: Hash, prk: [u8], info: [u8], mut out: [u8]) fails { CryptoError } {
+    if out.len > 255*h.size() || prk.len < h.size() { fail CryptoError.InvalidLength }
+    try {
+        match h {
+            Hash.Sha256 => std.crypto.hkdf_sha256_expand_into(prk,info,mut out)?
+            Hash.Sha384 => std.crypto.hkdf_sha384_expand_into(prk,info,mut out)?
+            Hash.Sha512 => std.crypto.hkdf_sha512_expand_into(prk,info,mut out)?
+        }
+    } catch { _ => fail CryptoError.InvalidInput }
+}
+
+/// Combined HKDF extract and expand. Output is untouched on invalid length.
+pub fn derive_key(h: Hash, salt: [u8], input: [u8], info: [u8], mut out: [u8]) fails { CryptoError } {
+    if out.len > 255*h.size() { fail CryptoError.InvalidLength }
+    let prk: [u8;64] = [0;64]
+    defer std.mem.volatile_zero(mut prk)
+    extract(h,salt,input,mut prk[0..h.size()])?
+    expand(h,prk[0..h.size()],info,mut out)?
+}

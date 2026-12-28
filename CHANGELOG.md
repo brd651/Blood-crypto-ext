@@ -1,5 +1,13 @@
 # Blood-crypto
 
+## 2.0.0
+
+Breaking: use `blood_crypto_ext` from `packages/crypto_ext` and the renamed optional adapters. The project directory is `blood-crypto-ext`.
+
+Replace fixed digest and MAC wrappers with the corresponding `std.crypto` state. Use `SigningSeed` for a managed signer and `std.crypto.ed25519_verify_bytes` for verification. Provide `std.sys.Random` for generation. Keep a separate durable high-water mark across restores.
+
+See [feature contracts and migration](docs/features.md) for the new boundaries.
+
 ## 1.3.0
 
 Add full-length MAC verification, selected digest and MAC states,

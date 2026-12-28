@@ -1,0 +1,105 @@
+namespace blood_crypto_ext
+
+test "full length MAC verification and consuming finish" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let tag: [u8;64] = [0;64]
+        hmac(h,b"public key",b"message",mut tag[0..h.size()])?
+        assert verify_mac(h,b"public key",b"message",tag[0..h.size()])
+        assert !verify_mac(h,b"other",b"message",tag[0..h.size()])
+        assert !verify_mac(h,b"public key",b"message",[])
+        let state = MacState.new(h,b"public key")
+        state.update(b"mes")
+        state.update(b"sage")
+        assert MacState.finish_verify(move state,tag[0..h.size()])
+        tag[0] ^= 1
+        assert !verify_mac(h,b"public key",b"message",tag[0..h.size()])
+        tag[0] ^= 1
+        tag[h.size()-1] ^= 1
+        let rejected = MacState.new(h,b"public key")
+        rejected.update(b"message")
+        assert !MacState.finish_verify(move rejected,tag[0..h.size()])
+        let short = MacState.new(h,b"public key")
+        assert !MacState.finish_verify(move short,tag[0..h.size()-1])
+    }
+}
+
+test "Sha256Mac selected provider state lifecycle" {
+    let state = MacState.new(.Sha256,b"public key")
+    state.update(b"abc")
+    let out: [u8;32] = [0;32]
+    state.finish(mut out)?
+    let expected: [u8;32] = [0;32]
+    hmac(.Sha256,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = MacState.new(.Sha256,b"public key")
+    cancelled.update(b"partial")
+    MacState.destroy(move cancelled)
+    let invalid = MacState.new(.Sha256,b"public key")
+    let short: [u8;31] = [0x55;31]
+    assert (try MacState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha256Mac full tag verification" {
+    let tag: [u8;32] = [0;32]
+    hmac(.Sha256,b"public key",b"abc",mut tag)?
+    let state = MacState.new(.Sha256,b"public key")
+    state.update(b"abc")
+    assert MacState.finish_verify(move state,tag)
+    let invalid = MacState.new(.Sha256,b"public key")
+    assert !MacState.finish_verify(move invalid,[])
+}
+
+test "Sha384Mac selected provider state lifecycle" {
+    let state = MacState.new(.Sha384,b"public key")
+    state.update(b"abc")
+    let out: [u8;48] = [0;48]
+    state.finish(mut out)?
+    let expected: [u8;48] = [0;48]
+    hmac(.Sha384,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = MacState.new(.Sha384,b"public key")
+    cancelled.update(b"partial")
+    MacState.destroy(move cancelled)
+    let invalid = MacState.new(.Sha384,b"public key")
+    let short: [u8;47] = [0x55;47]
+    assert (try MacState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha384Mac full tag verification" {
+    let tag: [u8;48] = [0;48]
+    hmac(.Sha384,b"public key",b"abc",mut tag)?
+    let state = MacState.new(.Sha384,b"public key")
+    state.update(b"abc")
+    assert MacState.finish_verify(move state,tag)
+    let invalid = MacState.new(.Sha384,b"public key")
+    assert !MacState.finish_verify(move invalid,[])
+}
+
+test "Sha512Mac selected provider state lifecycle" {
+    let state = MacState.new(.Sha512,b"public key")
+    state.update(b"abc")
+    let out: [u8;64] = [0;64]
+    state.finish(mut out)?
+    let expected: [u8;64] = [0;64]
+    hmac(.Sha512,b"public key",b"abc",mut expected)?
+    assert std.bytes.eq(out,expected)
+    let cancelled = MacState.new(.Sha512,b"public key")
+    cancelled.update(b"partial")
+    MacState.destroy(move cancelled)
+    let invalid = MacState.new(.Sha512,b"public key")
+    let short: [u8;63] = [0x55;63]
+    assert (try MacState.finish(move invalid,mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+}
+
+test "Sha512Mac full tag verification" {
+    let tag: [u8;64] = [0;64]
+    hmac(.Sha512,b"public key",b"abc",mut tag)?
+    let state = MacState.new(.Sha512,b"public key")
+    state.update(b"abc")
+    assert MacState.finish_verify(move state,tag)
+    let invalid = MacState.new(.Sha512,b"public key")
+    assert !MacState.finish_verify(move invalid,[])
+}

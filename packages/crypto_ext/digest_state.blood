@@ -1,0 +1,34 @@
+namespace blood_crypto_ext
+
+/// Incremental SHA-2. Finish or destroy the state once.
+pub linear struct DigestState {
+    priv alg: Hash,
+    priv a: std.crypto.Sha256,
+    priv b: std.crypto.Sha384,
+    priv c: std.crypto.Sha512,
+}
+pub fn DigestState.new(alg: Hash) -> DigestState {
+    DigestState { alg, a: std.crypto.Sha256.new(), b: std.crypto.Sha384.new(), c: std.crypto.Sha512.new() }
+}
+pub fn DigestState.update(mut s: DigestState, data: [u8]) {
+    match s.alg {
+        .Sha256 => s.a.update(data)
+        .Sha384 => s.b.update(data)
+        .Sha512 => s.c.update(data)
+    }
+}
+pub fn DigestState.finish(move s: DigestState, mut out: [u8]) fails { CryptoError } {
+    if out.len != s.alg.size() { DigestState.destroy(move s); fail CryptoError.InvalidLength }
+    match s.alg {
+        .Sha256 => s.a.finish_into(mut out)
+        .Sha384 => s.b.finish_into(mut out)
+        .Sha512 => s.c.finish_into(mut out)
+    }
+    DigestState.destroy(move s)
+}
+pub fn DigestState.destroy(move s: DigestState) {
+    let DigestState { a, b, c, .. } = move s
+    a.wipe()
+    b.wipe()
+    c.wipe()
+}

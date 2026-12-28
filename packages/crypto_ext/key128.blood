@@ -1,0 +1,25 @@
+namespace blood_crypto_ext
+
+/// A managed 128-bit key. Borrowed inputs remain the caller's responsibility.
+pub linear struct Key128 { priv secret: std.crypto.Secret<[u8;16]> }
+pub fn Key128.from_bytes(bytes: [u8;16]) -> Key128 {
+    Key128 { secret: std.crypto.Secret.new<[u8;16]>(bytes) }
+}
+pub fn Key128.generate() -> Key128 needs { std.sys.Random } fails { CryptoError } {
+    let bytes = [0u8;16]
+    random_bytes(mut bytes)?
+    Key128 { secret: std.crypto.Secret.from_mut(mut bytes) }
+}
+pub fn Key128.destroy(move key: Key128) {
+    let Key128 { secret } = move key
+    secret.wipe()
+}
+
+pub fn seal_key128(key: Key128, nonce: Nonce, aad: [u8], plain: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    seal(.Aes128Gcm,key.secret.expose_bytes(),nonce.bytes,aad,plain,mut out)?
+}
+pub fn open_key128(key: Key128, nonce: Nonce, aad: [u8], sealed: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    open(.Aes128Gcm,key.secret.expose_bytes(),nonce.bytes,aad,sealed,mut out)?
+}

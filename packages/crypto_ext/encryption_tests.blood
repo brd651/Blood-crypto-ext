@@ -1,0 +1,68 @@
+namespace blood_crypto_ext
+
+test "AEAD authenticates and Ed25519 rejects tampering" {
+    let key: [u8;32] = [7;32]
+    let nonce: [u8;12] = [3;12]
+    for cipher in [Cipher.Aes256Gcm,Cipher.ChaCha20Poly1305] {
+        let sealed = std.bytes.Bytes.new()
+        let plain = std.bytes.Bytes.new()
+        seal(cipher,key,nonce,b"header",b"message",mut sealed)?
+        open(cipher,key,nonce,b"header",sealed.view_of(),mut plain)?
+        assert std.bytes.eq(plain.view_of(),b"message")
+        let rejected = try open(cipher,key,nonce,b"wrong",sealed.view_of(),mut plain)
+        assert rejected.is_err()
+        assert std.bytes.eq(plain.view_of(),b"message")
+    }
+    let sig = std.bytes.Bytes.new()
+    let signer = SigningSeed.from_bytes(key)
+    signing_sign(signer,b"message",mut sig)
+    signer.destroy()
+    assert std.crypto.ed25519_verify_bytes(std.crypto.ed25519_public(key),b"message",sig.view_of()) is std.crypto.SignatureCheck.Valid
+    assert !(std.crypto.ed25519_verify_bytes(std.crypto.ed25519_public(key),b"changed",sig.view_of()) is std.crypto.SignatureCheck.Valid)
+}
+
+test "AES-128-GCM zero key and nonce NIST known answer" {
+    let key: [u8;16] = [0;16]
+    let nonce: [u8;12] = [0;12]
+    let plain: [u8;16] = [0;16]
+    let sealed = std.bytes.Bytes.new()
+    seal(.Aes128Gcm,key,nonce,[],plain,mut sealed)?
+    assert hex_equal(sealed.view_of(),b"0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf")
+    let output = std.bytes.Bytes.new()
+    open(.Aes128Gcm,key,nonce,[],sealed.view_of(),mut output)?
+    assert std.bytes.eq(output.view_of(),plain)
+}
+
+test "typed keys and nonces preserve authenticated output on rejection" {
+    let bytes: [u8;32] = [7;32]
+    let key = Key256.from_bytes(bytes)
+    defer Key256.destroy(move key)
+    let nonce = Nonce.from_bytes([3;12])
+    let sealed = std.bytes.Bytes.new()
+    seal_key256(.Aes256Gcm,key,nonce,b"aad",b"message",mut sealed)?
+    let plain = std.bytes.Bytes.new()
+    plain.push_bytes(b"prefix")
+    assert (try open_key256(.Aes256Gcm,key,nonce,b"wrong",sealed.view_of(),mut plain)).is_err()
+    assert std.bytes.eq(plain.view_of(),b"prefix")
+    open_key256(.Aes256Gcm,key,nonce,b"aad",sealed.view_of(),mut plain)?
+    assert std.bytes.eq(plain.view_of(),b"prefixmessage")
+}
+
+test "typed AES-128 and signing seed lifecycle" {
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let nonce = Nonce.from_bytes([2;12])
+    let sealed = std.bytes.Bytes.new()
+    seal_key128(key,nonce,b"header",b"payload",mut sealed)?
+    let output = std.bytes.Bytes.new()
+    output.push_bytes(b"prefix")
+    assert (try open_key128(key,nonce,b"wrong",sealed.view_of(),mut output)) is .Err(.Authentication)
+    assert std.bytes.eq(output.view_of(),b"prefix")
+    open_key128(key,nonce,b"header",sealed.view_of(),mut output)?
+    assert std.bytes.eq(output.view_of(),b"prefixpayload")
+    let seed = SigningSeed.from_bytes([3;32])
+    defer SigningSeed.destroy(move seed)
+    let signature = std.bytes.Bytes.new()
+    signing_sign(seed,b"payload",mut signature)
+    assert std.crypto.ed25519_verify_bytes(signing_public(seed),b"payload",signature.view_of()) is std.crypto.SignatureCheck.Valid
+}

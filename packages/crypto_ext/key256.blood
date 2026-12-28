@@ -1,0 +1,27 @@
+namespace blood_crypto_ext
+
+/// A managed 256-bit key. Borrowed inputs remain the caller's responsibility.
+pub linear struct Key256 { priv secret: std.crypto.Secret<[u8;32]> }
+pub fn Key256.from_bytes(bytes: [u8;32]) -> Key256 {
+    Key256 { secret: std.crypto.Secret.new<[u8;32]>(bytes) }
+}
+pub fn Key256.generate() -> Key256 needs { std.sys.Random } fails { CryptoError } {
+    let bytes = [0u8;32]
+    random_bytes(mut bytes)?
+    Key256 { secret: std.crypto.Secret.from_mut(mut bytes) }
+}
+pub fn Key256.destroy(move key: Key256) {
+    let Key256 { secret } = move key
+    secret.wipe()
+}
+
+pub fn seal_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], plain: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    if c == .Aes128Gcm { fail CryptoError.InvalidLength }
+    seal(c,key.secret.expose_bytes(),nonce.bytes,aad,plain,mut out)?
+}
+pub fn open_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], sealed: [u8],
+                   mut out: std.bytes.Bytes) fails { CryptoError } {
+    if c == .Aes128Gcm { fail CryptoError.InvalidLength }
+    open(c,key.secret.expose_bytes(),nonce.bytes,aad,sealed,mut out)?
+}

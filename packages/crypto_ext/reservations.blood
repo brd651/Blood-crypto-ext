@@ -1,4 +1,4 @@
-namespace blood_crypto
+namespace blood_crypto_ext
 
 /// Public identifier and generation of a key managed by the caller.
 @derive(Copy, Eq)
@@ -53,8 +53,8 @@ priv fn consume_nonce(identity: KeyIdentity, move reservation: NonceReservation)
     let NonceReservation { identity: allocated, prefix, sequence } = move reservation
     if allocated != identity { fail CryptoError.InvalidInput }
     let bytes: [u8;12] = [0;12]
-    for i in 0..4 { bytes[i] = prefix[i] }
-    for i in 0..8 { bytes[4+i] = ((sequence >> (8*(7-i))) & 255).to_u8() }
+    let _ = std.slice.copy_bytes(mut bytes[0..4],prefix)
+    std.bytes.store_u64_be_slice(mut bytes,4,sequence)
     Nonce.from_bytes(bytes)
 }
 

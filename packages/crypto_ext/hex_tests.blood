@@ -1,0 +1,11 @@
+namespace blood_crypto_ext
+
+priv fn hex_equal(bytes: [u8], hex: [u8]) -> bool {
+    if hex.len != bytes.len*2 { return false }
+    for i in 0..bytes.len {
+        let hi = std.enc.HEX_VALUES[hex[2*i].to_u64()]
+        let lo = std.enc.HEX_VALUES[hex[2*i+1].to_u64()]
+        if hi > 15 || lo > 15 || bytes[i] != hi*16+lo { return false }
+    }
+    true
+}

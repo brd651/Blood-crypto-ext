@@ -1,0 +1,6 @@
+namespace blood_crypto_ext
+
+/// A 12-byte AEAD nonce. Uniqueness for each key is the caller's responsibility.
+@derive(Copy)
+pub struct Nonce { priv bytes: [u8;12] }
+pub fn Nonce.from_bytes(bytes: [u8;12]) -> Nonce { Nonce { bytes } }

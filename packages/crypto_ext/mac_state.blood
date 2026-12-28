@@ -1,0 +1,49 @@
+namespace blood_crypto_ext
+
+/// Incremental HMAC. Finishing consumes the state and clears its key-derived states.
+pub linear struct MacState {
+    priv alg: Hash,
+    priv a: std.crypto.HmacSha256,
+    priv b: std.crypto.HmacSha384,
+    priv c: std.crypto.HmacSha512,
+}
+pub fn MacState.new(alg: Hash, key: [u8]) -> MacState {
+    MacState {
+        alg,
+        a: if alg is .Sha256 { std.crypto.HmacSha256.new(key) } else { std.crypto.Wipe.wipe_blank() },
+        b: if alg is .Sha384 { std.crypto.HmacSha384.new(key) } else { std.crypto.Wipe.wipe_blank() },
+        c: if alg is .Sha512 { std.crypto.HmacSha512.new(key) } else { std.crypto.Wipe.wipe_blank() },
+    }
+}
+pub fn MacState.update(mut s: MacState, data: [u8]) {
+    match s.alg {
+        .Sha256 => s.a.update(data)
+        .Sha384 => s.b.update(data)
+        .Sha512 => s.c.update(data)
+    }
+}
+pub fn MacState.finish(move s: MacState, mut out: [u8]) fails { CryptoError } {
+    if out.len != s.alg.size() { MacState.destroy(move s); fail CryptoError.InvalidLength }
+    match s.alg {
+        .Sha256 => s.a.finish_into(mut out)
+        .Sha384 => s.b.finish_into(mut out)
+        .Sha512 => s.c.finish_into(mut out)
+    }
+    MacState.destroy(move s)
+}
+pub fn MacState.destroy(move s: MacState) {
+    let MacState { a, b, c, .. } = move s
+    a.wipe()
+    b.wipe()
+    c.wipe()
+}
+
+/// Consume the state on all paths. Only full-length tags are accepted.
+pub fn MacState.finish_verify(move s: MacState, tag: [u8]) -> bool {
+    if tag.len != s.alg.size() { MacState.destroy(move s); return false }
+    let expected: [u8;64] = [0;64]
+    defer std.mem.volatile_zero(mut expected)
+    let size = s.alg.size()
+    if (try MacState.finish(move s,mut expected[0..size])).is_err() { return false }
+    std.crypto.ct_eq(expected[0..size],tag)
+}

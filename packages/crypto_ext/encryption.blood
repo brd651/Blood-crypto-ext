@@ -1,0 +1,47 @@
+namespace blood_crypto_ext
+
+@derive(Eq, Show, Copy)
+pub enum Cipher { Aes128Gcm, Aes256Gcm, ChaCha20Poly1305 }
+
+pub fn Cipher.key_size(c: Cipher) -> u64 {
+    match c { Cipher.Aes128Gcm => 16, Cipher.Aes256Gcm | Cipher.ChaCha20Poly1305 => 32 }
+}
+
+/// Append ciphertext and a 16-byte authentication tag. Never reuse a nonce
+/// with the same key. The caller owns the nonce policy.
+pub fn seal(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], plain: [u8], mut out: std.bytes.Bytes)
+    fails { CryptoError } {
+    if key.len != c.key_size() { fail CryptoError.InvalidLength }
+    match c {
+        Cipher.Aes128Gcm | Cipher.Aes256Gcm => {
+            try { std.crypto.aes_gcm_seal(key,nonce,aad,plain,mut out)? }
+            catch { _ => fail CryptoError.InvalidInput }
+        }
+        Cipher.ChaCha20Poly1305 => {
+            let k: [u8;32] = [0;32]
+            let _ = std.slice.copy_bytes(mut k,key)
+            defer std.mem.volatile_zero(mut k)
+            try { std.crypto.chacha20_poly1305_seal(k,nonce,aad,plain,mut out)? }
+            catch { _ => fail CryptoError.InvalidInput }
+        }
+    }
+}
+
+/// Append plaintext only on successful authentication.
+pub fn open(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], sealed: [u8], mut out: std.bytes.Bytes)
+    fails { CryptoError } {
+    if key.len != c.key_size() || sealed.len < 16 { fail CryptoError.InvalidLength }
+    match c {
+        Cipher.Aes128Gcm | Cipher.Aes256Gcm => {
+            try { std.crypto.aes_gcm_open(key,nonce,aad,sealed,mut out)? }
+            catch { _ => fail CryptoError.Authentication }
+        }
+        Cipher.ChaCha20Poly1305 => {
+            let k: [u8;32] = [0;32]
+            let _ = std.slice.copy_bytes(mut k,key)
+            defer std.mem.volatile_zero(mut k)
+            try { std.crypto.chacha20_poly1305_open(k,nonce,aad,sealed,mut out)? }
+            catch { _ => fail CryptoError.Authentication }
+        }
+    }
+}

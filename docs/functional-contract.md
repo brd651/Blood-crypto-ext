@@ -26,19 +26,16 @@ The existing raw nonce APIs remain available for protocol-defined nonces.
 
 ## Selected state and cleanup
 
-CR-03 provides Sha256Digest, Sha384Digest, Sha512Digest, Sha256Mac,
-Sha384Mac and Sha512Mac. Each holds one provider state. Migrate a
-fixed-algorithm caller by replacing DigestState.new or MacState.new
-with the matching constructor. Update and finish use the same pattern.
-Call destroy on cancellation, or finish to consume the state. MAC
-owners also support finish_verify.
+For a fixed algorithm use a `std.crypto` state directly. The dynamic
+`DigestState` and `MacState` owners retain the chosen algorithm and require
+one consuming finish or destroy. `MacState` initializes the selected
+algorithm with the key and uses blank storage for inactive slots.
+`finish_verify` consumes its owner on every path.
 
-The generic states remain available and initialize three provider states.
-Key generation stages entropy before publishing output. Temporary key
-arrays and comparison buffers request native volatile zeroing. Entropy
-staging is cleared before free using pointer writes. Those writes do
-not establish that the optimizer preserves erasure. Provider state wipe
-methods are called on finish, invalid finish length and explicit destroy.
+Key and signing owners use `std.crypto.Secret`. The random service must
+deliver exactly the requested count before the extension copies bytes into
+caller storage. Staging buffers receive a wipe request on exit. Provider
+states receive a wipe request on finish, invalid length and cancellation.
 Borrowed inputs remain owned by the caller. Array arguments, provider
 internals and compiler temporaries may create copies beyond these
 cleanup requests. No complete erasure or timing guarantee is established

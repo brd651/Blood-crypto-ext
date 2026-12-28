@@ -1,0 +1,45 @@
+namespace blood_crypto_ext
+
+test "HKDF RFC 5869 case one" {
+    let ikm: [u8;22] = [0x0b;22]
+    let salt: [u8;13] = [0,1,2,3,4,5,6,7,8,9,10,11,12]
+    let info: [u8;10] = [0xf0,0xf1,0xf2,0xf3,0xf4,0xf5,0xf6,0xf7,0xf8,0xf9]
+    let prk: [u8;32] = [0;32]
+    let okm: [u8;42] = [0;42]
+    extract(Hash.Sha256,salt,ikm,mut prk)?
+    expand(Hash.Sha256,prk,info,mut okm)?
+    assert std.bytes.eq(okm,[
+        0x3c,0xb2,0x5f,0x25,0xfa,0xac,0xd5,0x7a,0x90,0x43,0x4f,0x64,0xd0,0x36,0x2f,0x2a,
+        0x2d,0x2d,0x0a,0x90,0xcf,0x1a,0x5a,0x4c,0x5d,0xb0,0x2d,0x56,0xec,0xc4,0xc5,0xbf,
+        0x34,0x00,0x72,0x08,0xd5,0xb8,0x87,0x18,0x58,0x65
+    ])
+}
+
+test "invalid HKDF and cipher parameters preserve output" {
+    let out: [u8;32] = [0x55;32]
+    assert (try expand(.Sha256,[],[],mut out)) is .Err(.InvalidLength)
+    for b in out { assert b == 0x55 }
+    let short: [u8;31] = [0x55;31]
+    assert (try extract(.Sha256,[],[],mut short)) is .Err(.InvalidLength)
+    for b in short { assert b == 0x55 }
+    let dst = std.bytes.Bytes.new()
+    dst.push_bytes(b"prefix")
+    let nonce: [u8;12] = [0;12]
+    assert (try seal(.Aes128Gcm,[],nonce,[],b"message",mut dst)) is .Err(.InvalidLength)
+    assert std.bytes.eq(dst.view_of(),b"prefix")
+}
+
+test "combined HKDF agrees with separate calls and rejects excess" {
+    for h in [Hash.Sha256,Hash.Sha384,Hash.Sha512] {
+        let prk: [u8;64] = [0;64]
+        let expected: [u8;79] = [0;79]
+        let actual: [u8;79] = [0;79]
+        extract(h,b"salt",b"input",mut prk[0..h.size()])?
+        expand(h,prk[0..h.size()],b"info",mut expected)?
+        derive_key(h,b"salt",b"input",b"info",mut actual)?
+        assert std.bytes.eq(expected,actual)
+    }
+    let too_long: [u8;8161] = [0x55;8161]
+    assert (try derive_key(.Sha256,[],[],[],mut too_long)) is .Err(.InvalidLength)
+    for b in too_long { assert b == 0x55 }
+}

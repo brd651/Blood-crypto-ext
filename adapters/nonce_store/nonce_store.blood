@@ -1,10 +1,10 @@
-namespace blood_nonce_store
+namespace blood_crypto_ext_nonce_store
 
 /// A witness kept by the application's independent, monotonic key registry.
 /// Never reconstruct a lost witness by reading the local allocation log.
 @derive(Copy, Eq)
 pub struct Anchor {
- pub identity: blood_crypto.KeyIdentity,
+ pub identity: blood_crypto_ext.KeyIdentity,
  pub prefix: [u8;4],
  pub next_sequence: u64,
 }
@@ -15,31 +15,27 @@ pub linear struct Allocation { priv cursor: u64, priv after: Anchor }
 // BNR1. Only public metadata is persisted. One dedicated BST1 log per key.
 priv fn encode(a: Anchor) -> [u8;40] {
  let bytes = [0u8;40]
- let id = a.identity.id()
- let g = a.identity.generation()
- let magic = b"BNR1"
- for i in 0..4 { bytes[i] = magic[i]; bytes[20+i] = a.prefix[i] }
- for i in 0..16 { bytes[4+i] = id[i] }
- for i in 0..8 {
-  bytes[24+i] = (g>>(8*i)).to_u8()
-  bytes[32+i] = (a.next_sequence>>(8*i)).to_u8()
- }
+ let _ = std.slice.copy_bytes(mut bytes[0..4],b"BNR1")
+ let _ = std.slice.copy_bytes(mut bytes[4..20],a.identity.id())
+ let _ = std.slice.copy_bytes(mut bytes[20..24],a.prefix)
+ std.bytes.store_u64_le_slice(mut bytes,24,a.identity.generation())
+ std.bytes.store_u64_le_slice(mut bytes,32,a.next_sequence)
  bytes
 }
-priv fn write(mut db: blood_storage.Store, value: Anchor)
- needs { blood_storage.Native } fails { ReservationError, blood_storage.Error } {
- let b = blood_storage.Batch.new()
+priv fn write(mut db: blood_storage_ext.Store, value: Anchor)
+ needs { blood_storage_ext.Native } fails { ReservationError, blood_storage_ext.Error } {
+ let b = blood_storage_ext.Batch.new()
  let data = encode(value)
  if !b.put(b"BNR1",data) { fail ReservationError.Invalid }
- blood_storage.commit(mut db,b)?
+ blood_storage_ext.commit(mut db,b)?
 }
 
 /// Only for a newly generated key, with a freshly and durably created store.
 /// Reopening an existing key must always use reserve with a trusted anchor.
-pub fn provision_new(mut db: blood_storage.Store, identity: blood_crypto.KeyIdentity, prefix: [u8;4])
- -> Anchor needs { blood_storage.Native } fails { ReservationError, blood_storage.Error } {
- let stats = blood_storage.recovery_stats(db)
- if stats.recovered_tail || stats.frames != 0 || blood_storage.count(db) != 0 {
+pub fn provision_new(mut db: blood_storage_ext.Store, identity: blood_crypto_ext.KeyIdentity, prefix: [u8;4])
+ -> Anchor needs { blood_storage_ext.Native } fails { ReservationError, blood_storage_ext.Error } {
+ let stats = blood_storage_ext.recovery_stats(db)
+ if stats.recovered_tail || stats.frames != 0 || blood_storage_ext.count(db) != 0 {
   fail ReservationError.Invalid
  }
  let initial = Anchor { identity, prefix, next_sequence: 0 }
@@ -48,13 +44,13 @@ pub fn provision_new(mut db: blood_storage.Store, identity: blood_crypto.KeyIden
 }
 
 /// Reserve the entire half-open range with a synchronous commit.
-pub fn reserve(mut db: blood_storage.Store, expected: Anchor, count: u64)
- -> Pending needs { blood_storage.Native } fails { ReservationError, blood_storage.Error } {
+pub fn reserve(mut db: blood_storage_ext.Store, expected: Anchor, count: u64)
+ -> Pending needs { blood_storage_ext.Native } fails { ReservationError, blood_storage_ext.Error } {
  if count == 0 { fail ReservationError.Invalid }
- if blood_storage.recovery_stats(db).recovered_tail { fail ReservationError.Diverged }
- if blood_storage.count(db) != 1 { fail ReservationError.Unprovisioned }
+ if blood_storage_ext.recovery_stats(db).recovered_tail { fail ReservationError.Diverged }
+ if blood_storage_ext.count(db) != 1 { fail ReservationError.Unprovisioned }
  let bytes = [0u8;40]
- let .Some(size) = blood_storage.get(db,b"BNR1",mut bytes)? else { fail ReservationError.Unprovisioned }
+ let .Some(size) = blood_storage_ext.get(db,b"BNR1",mut bytes)? else { fail ReservationError.Unprovisioned }
  if size != 40 || !std.bytes.eq(bytes,encode(expected)) { fail ReservationError.Diverged }
  if count > std.u64.MAX-expected.next_sequence { fail ReservationError.Exhausted }
  let after = Anchor { identity: expected.identity, prefix: expected.prefix,
@@ -80,12 +76,12 @@ pub fn Allocation.next_sequence(a: Allocation) -> Option<u64> {
  if a.cursor == a.after.next_sequence { return .None }
  .Some(a.cursor)
 }
-pub fn Allocation.issue(mut a: Allocation) -> blood_crypto.NonceReservation
- fails { ReservationError, blood_crypto.CryptoError } {
+pub fn Allocation.issue(mut a: Allocation) -> blood_crypto_ext.NonceReservation
+ fails { ReservationError, blood_crypto_ext.CryptoError } {
  if a.cursor >= a.after.next_sequence { fail ReservationError.Exhausted }
  let seq = a.cursor
  a.cursor += 1
- blood_crypto.NonceReservation.from_committed(a.after.identity,a.after.prefix,seq)?
+ blood_crypto_ext.NonceReservation.from_committed(a.after.identity,a.after.prefix,seq)?
 }
 /// Destroying an allocation burns any unused portion of its range.
 pub fn Allocation.discard(move a: Allocation) { let Allocation { .. } = move a }

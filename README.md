@@ -1,23 +1,16 @@
-# Blood-crypto 1.3.0
+# Blood-crypto-ext
 
-Add full-length MAC verification, selected digest and MAC states,
-single-call HKDF and linear reservations bound to managed keys.
-Provide an optional Blood-storage adapter for durably reserving ranges.
+**Key ownership and nonce reservations** for Linux x86-64 with Blood 0.0.25.
 
-Existing raw APIs remain available. See the [functional contract](docs/functional-contract.md)
-for cleanup scope. The [reservation adapter](adapters/nonce_store/README.md)
-requires an independently durable high-water mark to detect rollback.
-A restored log alone cannot establish nonce uniqueness.
+Use `std.crypto` directly for a fixed algorithm. This extension adds typed key roles, dynamic algorithm selection, consuming stream completion and reservations tied to a key identity and generation. An optional storage adapter records the next usable range.
 
-See the [functional contract and migration guide](docs/functional-contract.md)
-for selected streaming states, verification, managed reservations and
-qualification evidence.
+Start with the [example](examples/crypto/main.blood) or the [feature contracts and migration guide](docs/features.md). The 2.0 namespace is `blood_crypto_ext`.
 
 [Release changes](CHANGELOG.md) · [Verification and rollback](docs/release.md) · [Reporting issues](SECURITY.md)
 
 Native Blood wrappers for the pinned compiler's `std.crypto` SHA-256/384/512,
 HMAC, HKDF, AES-128/256-GCM, ChaCha20-Poly1305 and Ed25519 operations.
-Linux x86-64 `getrandom` supplies entropy for explicit key generation.
+Use `std.sys.Random.Live` at an application entry point for key generation.
 The cryptographic implementation remains in the Blood standard library.
 
 **Experimental and unaudited.** The wrapper's tests and published known
@@ -27,7 +20,7 @@ compiler and standard library before deploying with sensitive data.
 
 ## API
 
-Import `blood_crypto`. The one-shot `digest` and `hmac` functions require an
+Import `blood_crypto_ext`. The one-shot `digest` and `hmac` functions require an
 output slice exactly the hash size. `extract` requires a hash-sized output.
 `expand` requires a pseudorandom key at least the hash size and limits output
 to 255 hash blocks. `DigestState` and `MacState` accept successive updates
@@ -38,13 +31,13 @@ state. A finish with the wrong output length consumes the state.
 only after successful authentication. Both accept a 12-byte nonce. The caller
 must ensure nonce uniqueness for each key. `Key256` and `Nonce` provide
 typed inputs to `seal_key256` and `open_key256` for 256-bit ciphers.
-Destroy owned keys explicitly. `Key256.generate` uses Linux getrandom.
+Destroy owned keys explicitly. `Key256.generate` uses `std.sys.Random`.
 `random_bytes` preserves the destination on failure. Entropy failures are
 reported as `EntropyUnavailable`. The low-level one-shot APIs remain
 available for callers with their own key management.
 
-`ed25519_public` and `ed25519_sign` accept a 32-byte seed.
-`ed25519_verify` rejects invalid signatures. Signing appends the signature.
+Use `signing_public` and `signing_sign` with a `SigningSeed`. Signing appends the signature.
+Use `std.crypto.ed25519_verify_bytes` for verification.
 Keep seeds, keys and intermediate values out of logs. Explicit wiping is
 best effort. Compiler copies, runtime allocations, caller-owned buffers and
 memory snapshots may retain material. The caller owns persistent key storage,
@@ -53,7 +46,7 @@ rotation and nonce policy.
 ## Typed owners and streaming
 
 Key128 owns a 16-byte AES-GCM key. Use Key128.from_bytes or
-Key128.generate with the Entropy and std.Unsafe grants. seal_key128 and
+Key128.generate with the `std.sys.Random` service. seal_key128 and
 open_key128 select AES-128-GCM directly. SigningSeed owns a 32-byte
 Ed25519 seed. Use SigningSeed.from_bytes or SigningSeed.generate,
 signing_public and signing_sign. Destroy each owner after its final use.
@@ -80,10 +73,9 @@ on every path. Equal-length comparison uses std.crypto.ct_eq.
 derive_key combines extract and expand with the existing HKDF provider and
 enforces the 255-block output limit. The temporary PRK is cleared on exit.
 
-For a single algorithm, use Sha256Digest, Sha384Digest or Sha512Digest,
-and Sha256Mac, Sha384Mac or Sha512Mac. Each owns one provider state.
-Call update, then finish or destroy. MAC owners also provide finish_verify.
-The generic DigestState and MacState remain available for existing callers.
+For a single algorithm use the corresponding `std.crypto` digest or MAC
+state. Use `DigestState` and `MacState` when the algorithm is selected at
+runtime. Finish or destroy each state exactly once.
 
 ## Managed nonce reservations
 
@@ -135,13 +127,13 @@ Independent review of key handling, standard-library primitives and compiler
 behavior remains outstanding. Document review scope and unresolved findings
 before any production support claim.
 
-The 1.3.0 version covers the wrapper API. Read the
+The 2.0.0 version covers the wrapper API. Read the
 [functional review](docs/review.md) for the independent fixture coverage
 and the outstanding external audit.
 
 ## Release checks
 
-Run `make qualify` to build and check the 1.3.0 artifacts. See the
+Run `make qualify` to build and check the 2.0.0 artifacts. See the
 [compatibility and validation notes](docs/validation.md) for migration,
 optional test dependencies and known limits. The
-[API snapshot](docs/api-1.3.txt) records the package grants and declarations.
+[API snapshot](docs/api-2.0.txt) records the package grants and declarations.

@@ -1,6 +1,6 @@
 # Durable reservations for managed keys
 
-This optional Blood 1.3.0 adapter depends on the sibling Blood-storage package. The core crypto package is independent. Run `make nonce-store` with `STORAGE` pointing to a matching v1.3.0 checkout.
+This optional 2.0.0 adapter depends on the sibling Blood-storage-ext package. The core crypto package is independent. Run `make nonce-store` with `STORAGE` pointing to a matching 2.0.0 checkout.
 
 Use a new, dedicated BST1 log per fresh key. Protect the log and directory against replacement. The single writer serializes requests. Only the 16-byte public key identifier, generation, four-byte prefix and next unissued sequence are written. No key material goes into this log.
 

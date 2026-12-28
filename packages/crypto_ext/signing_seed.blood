@@ -1,0 +1,21 @@
+namespace blood_crypto_ext
+
+/// Typed signing material backed by the provider's linear secret owner.
+pub linear struct SigningSeed { priv secret: std.crypto.Secret<[u8;32]> }
+pub fn SigningSeed.from_bytes(bytes: [u8;32]) -> SigningSeed {
+    SigningSeed { secret: std.crypto.Secret.new<[u8;32]>(bytes) }
+}
+pub fn SigningSeed.generate() -> SigningSeed needs { std.sys.Random } fails { CryptoError } {
+    let secret = std.crypto.Secret.ed25519_keygen() catch { _ => fail CryptoError.EntropyUnavailable }
+    SigningSeed { secret: move secret }
+}
+pub fn SigningSeed.destroy(move seed: SigningSeed) {
+    let SigningSeed { secret } = move seed
+    secret.wipe()
+}
+pub fn signing_public(seed: SigningSeed) -> [u8;32] {
+    seed.secret.ed25519_public()
+}
+pub fn signing_sign(seed: SigningSeed, message: [u8], mut out: std.bytes.Bytes) {
+    out.push_bytes(seed.secret.ed25519_sign_bytes(message))
+}

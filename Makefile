@@ -5,13 +5,14 @@ BLOOD_JOBS ?= 2
 BLOOD_TOOLCHAIN := 0.0.25
 RUNTIME ?= ../blood-runtime
 export BLOOD BLOOD_CC BLOOD_OFFLINE BLOOD_JOBS BLOOD_TOOLCHAIN
-DEMO := crypto_demo
+DEMO := crypto_ext_demo
 
 .PHONY: check test demo verify static
 check:
 	test "$$(uname -sm)" = "Linux x86_64"
 	test "$$($(BLOOD) --version | awk 'NR == 1 {print $$2}')" = "$(BLOOD_TOOLCHAIN)"
 	$(BLOOD) check
+	$(BLOOD) lint
 
 test: check
 	BLOOD_THREADS=1 $(BLOOD) test --engine native
@@ -52,7 +53,7 @@ qualify:
 	$(MAKE) package
 	$(MAKE) interop
 
-STORAGE ?= ../blood-storage
+STORAGE ?= ../blood-storage-ext
 .PHONY: nonce-store
 nonce-store:
 	STORAGE="$(abspath $(STORAGE))" python3 tests/nonce_store.py

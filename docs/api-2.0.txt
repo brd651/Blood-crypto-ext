@@ -1,0 +1,81 @@
+Package { name: "blood_crypto_ext", version: "*", caps: [], test_caps: [.Random] }
+blood_crypto_ext.Cipher | @derive(Eq, Show, Copy) pub enum Cipher { Aes128Gcm, Aes256Gcm, ChaCha20Poly1305 }
+blood_crypto_ext.Cipher.key_size | pub fn Cipher.key_size(c: Cipher) -> u64
+blood_crypto_ext.CryptoError | @derive(Eq, Show, Copy) pub enum CryptoError { InvalidLength, InvalidInput, Authentication, EntropyUnavailable }
+blood_crypto_ext.DigestState | pub linear struct DigestState { priv alg: Hash, priv a: std.crypto.Sha256, priv b: std.crypto.Sha384, priv c: std.crypto.Sha512, }
+blood_crypto_ext.DigestState.destroy | pub fn DigestState.destroy(move s: DigestState)
+blood_crypto_ext.DigestState.finish | pub fn DigestState.finish(move s: DigestState, mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.DigestState.new | pub fn DigestState.new(alg: Hash) -> DigestState
+blood_crypto_ext.DigestState.update | pub fn DigestState.update(mut s: DigestState, data: [u8])
+blood_crypto_ext.Eq_for_Cipher | impl Eq for blood_crypto_ext.Cipher
+blood_crypto_ext.Eq_for_CryptoError | impl Eq for blood_crypto_ext.CryptoError
+blood_crypto_ext.Eq_for_Hash | impl Eq for blood_crypto_ext.Hash
+blood_crypto_ext.Eq_for_KeyIdentity | impl Eq for blood_crypto_ext.KeyIdentity
+blood_crypto_ext.Hash | @derive(Eq, Show, Copy) pub enum Hash { Sha256, Sha384, Sha512 }
+blood_crypto_ext.Hash.size | pub fn Hash.size(h: Hash) -> u64
+blood_crypto_ext.Key128 | pub linear struct Key128 { priv secret: std.crypto.Secret<[u8;16]> }
+blood_crypto_ext.Key128.destroy | pub fn Key128.destroy(move key: Key128)
+blood_crypto_ext.Key128.from_bytes | pub fn Key128.from_bytes(bytes: [u8;16]) -> Key128
+blood_crypto_ext.Key128.generate | pub fn Key128.generate() -> Key128 needs { std.sys.Random } fails { CryptoError }
+blood_crypto_ext.Key256 | pub linear struct Key256 { priv secret: std.crypto.Secret<[u8;32]> }
+blood_crypto_ext.Key256.destroy | pub fn Key256.destroy(move key: Key256)
+blood_crypto_ext.Key256.from_bytes | pub fn Key256.from_bytes(bytes: [u8;32]) -> Key256
+blood_crypto_ext.Key256.generate | pub fn Key256.generate() -> Key256 needs { std.sys.Random } fails { CryptoError }
+blood_crypto_ext.KeyIdentity | @derive(Copy, Eq) pub struct KeyIdentity { priv id: [u8;16], priv generation: u64 }
+blood_crypto_ext.KeyIdentity.generation | pub fn KeyIdentity.generation(identity: KeyIdentity) -> u64
+blood_crypto_ext.KeyIdentity.id | pub fn KeyIdentity.id(identity: KeyIdentity) -> [u8;16]
+blood_crypto_ext.KeyIdentity.new | pub fn KeyIdentity.new(id: [u8;16], generation: u64) -> KeyIdentity
+blood_crypto_ext.MacState | pub linear struct MacState { priv alg: Hash, priv a: std.crypto.HmacSha256, priv b: std.crypto.HmacSha384, priv c: std.crypto.HmacSha512, }
+blood_crypto_ext.MacState.destroy | pub fn MacState.destroy(move s: MacState)
+blood_crypto_ext.MacState.finish | pub fn MacState.finish(move s: MacState, mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.MacState.finish_verify | pub fn MacState.finish_verify(move s: MacState, tag: [u8]) -> bool
+blood_crypto_ext.MacState.new | pub fn MacState.new(alg: Hash, key: [u8]) -> MacState
+blood_crypto_ext.MacState.update | pub fn MacState.update(mut s: MacState, data: [u8])
+blood_crypto_ext.ManagedKey128 | pub linear struct ManagedKey128 { priv key: Key128, priv identity: KeyIdentity }
+blood_crypto_ext.ManagedKey128.destroy | pub fn ManagedKey128.destroy(move key: ManagedKey128)
+blood_crypto_ext.ManagedKey128.new | pub fn ManagedKey128.new(move key: Key128, identity: KeyIdentity) -> ManagedKey128
+blood_crypto_ext.ManagedKey256 | pub linear struct ManagedKey256 { priv key: Key256, priv identity: KeyIdentity }
+blood_crypto_ext.ManagedKey256.destroy | pub fn ManagedKey256.destroy(move key: ManagedKey256)
+blood_crypto_ext.ManagedKey256.new | pub fn ManagedKey256.new(move key: Key256, identity: KeyIdentity) -> ManagedKey256
+blood_crypto_ext.Nonce | @derive(Copy) pub struct Nonce { priv bytes: [u8;12] }
+blood_crypto_ext.Nonce.from_bytes | pub fn Nonce.from_bytes(bytes: [u8;12]) -> Nonce
+blood_crypto_ext.NonceReservation | pub linear struct NonceReservation { priv identity: KeyIdentity, priv prefix: [u8;4], priv sequence: u64, }
+blood_crypto_ext.NonceReservation.discard | pub fn NonceReservation.discard(move reservation: NonceReservation)
+blood_crypto_ext.NonceReservation.from_committed | pub fn NonceReservation.from_committed(identity: KeyIdentity, prefix: [u8;4], sequence: u64) -> NonceReservation fails { CryptoError }
+blood_crypto_ext.Show_for_Cipher | impl Show for blood_crypto_ext.Cipher
+blood_crypto_ext.Show_for_CryptoError | impl Show for blood_crypto_ext.CryptoError
+blood_crypto_ext.Show_for_Hash | impl Show for blood_crypto_ext.Hash
+blood_crypto_ext.SigningSeed | pub linear struct SigningSeed { priv secret: std.crypto.Secret<[u8;32]> }
+blood_crypto_ext.SigningSeed.destroy | pub fn SigningSeed.destroy(move seed: SigningSeed)
+blood_crypto_ext.SigningSeed.from_bytes | pub fn SigningSeed.from_bytes(bytes: [u8;32]) -> SigningSeed
+blood_crypto_ext.SigningSeed.generate | pub fn SigningSeed.generate() -> SigningSeed needs { std.sys.Random } fails { CryptoError }
+blood_crypto_ext.derive_key | pub fn derive_key(h: Hash, salt: [u8], input: [u8], info: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.digest | pub fn digest(h: Hash, data: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.expand | pub fn expand(h: Hash, prk: [u8], info: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.extract | pub fn extract(h: Hash, salt: [u8], input: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.hmac | pub fn hmac(h: Hash, key: [u8], data: [u8], mut out: [u8]) fails { CryptoError }
+blood_crypto_ext.open | pub fn open(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], sealed: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.open_key128 | pub fn open_key128(key: Key128, nonce: Nonce, aad: [u8], sealed: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.open_key256 | pub fn open_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], sealed: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.random_bytes | pub fn random_bytes(mut out: [u8]) needs { std.sys.Random } fails { CryptoError }
+blood_crypto_ext.seal | pub fn seal(c: Cipher, key: [u8], nonce: [u8;12], aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.seal_key128 | pub fn seal_key128(key: Key128, nonce: Nonce, aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.seal_key256 | pub fn seal_key256(c: Cipher, key: Key256, nonce: Nonce, aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.seal_reserved128 | pub fn seal_reserved128(key: ManagedKey128, move reservation: NonceReservation, aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.seal_reserved256 | pub fn seal_reserved256(c: Cipher, key: ManagedKey256, move reservation: NonceReservation, aad: [u8], plain: [u8], mut out: std.bytes.Bytes) fails { CryptoError }
+blood_crypto_ext.signing_public | pub fn signing_public(seed: SigningSeed) -> [u8;32]
+blood_crypto_ext.signing_sign | pub fn signing_sign(seed: SigningSeed, message: [u8], mut out: std.bytes.Bytes)
+blood_crypto_ext.verify_mac | pub fn verify_mac(h: Hash, key: [u8], data: [u8], tag: [u8]) -> bool
+adapters/nonce_store | @derive(Copy, Eq) pub struct Anchor { pub identity: blood_crypto_ext.KeyIdentity, pub prefix: [u8;4], pub next_sequence: u64, }
+adapters/nonce_store | Package { name: "blood_crypto_ext_nonce_store", version: "*" ffi: Ffi {} deps: [ Dep { name: "blood_crypto_ext", source: .Path { path: "../../packages/crypto_ext" } }, Dep { name: "blood_storage_ext", source: .Path { path: "../../../blood-storage-ext/packages/storage_ext" }, allow_ffi: true } ] }
+adapters/nonce_store | pub enum ReservationError { Invalid, Unprovisioned, Diverged, Exhausted }
+adapters/nonce_store | pub fn Allocation.discard(move a: Allocation)
+adapters/nonce_store | pub fn Allocation.issue(mut a: Allocation) -> blood_crypto_ext.NonceReservation fails { ReservationError, blood_crypto_ext.CryptoError }
+adapters/nonce_store | pub fn Allocation.next_sequence(a: Allocation) -> Option<u64>
+adapters/nonce_store | pub fn Pending.activate(move p: Pending, confirmed: Anchor) -> Allocation fails { ReservationError }
+adapters/nonce_store | pub fn Pending.discard(move p: Pending)
+adapters/nonce_store | pub fn Pending.target(p: Pending) -> Anchor
+adapters/nonce_store | pub fn provision_new(mut db: blood_storage_ext.Store, identity: blood_crypto_ext.KeyIdentity, prefix: [u8;4]) -> Anchor needs { blood_storage_ext.Native } fails { ReservationError, blood_storage_ext.Error }
+adapters/nonce_store | pub fn reserve(mut db: blood_storage_ext.Store, expected: Anchor, count: u64) -> Pending needs { blood_storage_ext.Native } fails { ReservationError, blood_storage_ext.Error }
+adapters/nonce_store | pub linear struct Allocation { priv cursor: u64, priv after: Anchor }
+adapters/nonce_store | pub linear struct Pending { priv begin: u64, priv after: Anchor }

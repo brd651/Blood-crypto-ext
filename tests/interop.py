@@ -61,8 +61,8 @@ def check_type_boundaries():
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp)
         copy_project(project)
-        fixture = project / "packages/blood_crypto/type_negative.blood"
-        fixture.write_text("""namespace blood_crypto
+        fixture = project / "packages/crypto_ext/type_negative.blood"
+        fixture.write_text("""namespace blood_crypto_ext
 pub fn invalid_key_type(key: Key128) -> [u8;32] {
     signing_public(key)
 }
@@ -214,11 +214,13 @@ cases.append(f'''test "independent Ed25519 signature and verification" {{
  let seed: [u8;32] = {literal(seed)}
  let public: [u8;32] = {literal(public)}
  let msg = {literal(msg)}
- assert std.bytes.eq(ed25519_public(seed),public)
+ assert std.bytes.eq(std.crypto.ed25519_public(seed),public)
  let sig = std.bytes.Bytes.new()
- ed25519_sign(seed,msg,mut sig)
+ let signer = SigningSeed.from_bytes(seed)
+ signing_sign(signer,msg,mut sig)
+ signer.destroy()
  assert std.bytes.eq(sig.view_of(),{literal(signature)})
- assert ed25519_verify(public,msg,{literal(signature)})
+ assert std.crypto.ed25519_verify_bytes(public,msg,{literal(signature)}) is std.crypto.SignatureCheck.Valid
  let typed = SigningSeed.from_bytes(seed)
  defer SigningSeed.destroy(move typed)
  assert std.bytes.eq(signing_public(typed),public)
@@ -258,16 +260,18 @@ def go_fixtures():
 }}''')
     cases.append(f'''test "Go Ed25519" {{
  let seed: [u8;32] = [3;32]
- let public = ed25519_public(seed)
+ let public = std.crypto.ed25519_public(seed)
  assert std.bytes.eq(public,{literal(answers["public"])})
  let sig = std.bytes.Bytes.new()
- ed25519_sign(seed,{msg},mut sig)
+ let signer = SigningSeed.from_bytes(seed)
+ signing_sign(signer,{msg},mut sig)
+ signer.destroy()
  assert std.bytes.eq(sig.view_of(),{literal(answers["signature"])})
- assert ed25519_verify(public,{msg},sig.view_of())
+ assert std.crypto.ed25519_verify_bytes(public,{msg},sig.view_of()) is std.crypto.SignatureCheck.Valid
 }}''')
 
 go_fixtures()
-run_fixtures("\n".join(cases), "blood_crypto")
+run_fixtures("\n".join(cases), "blood_crypto_ext")
 consume_exports()
 check_type_boundaries()
 print("PASS seven independent fixture groups")

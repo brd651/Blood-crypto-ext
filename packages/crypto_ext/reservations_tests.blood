@@ -1,0 +1,26 @@
+namespace blood_crypto_ext
+
+test "committed nonce reservation binds identity and burns abandoned values" {
+    let identity = KeyIdentity.new([1;16],7)
+    let key = Key128.from_bytes([7;16])
+    defer Key128.destroy(move key)
+    let managed = ManagedKey128.new(Key128.from_bytes([7;16]),identity)
+    defer ManagedKey128.destroy(move managed)
+    let abandoned = NonceReservation.from_committed(identity,[4;4],10)?
+    NonceReservation.discard(move abandoned)
+    let next = NonceReservation.from_committed(identity,[4;4],11)?
+    let sealed = std.bytes.Bytes.new()
+    seal_reserved128(managed,move next,[],b"message",mut sealed)?
+    let expected = std.bytes.Bytes.new()
+    let nonce = Nonce.from_bytes([4,4,4,4,0,0,0,0,0,0,0,11])
+    seal_key128(key,nonce,[],b"message",mut expected)?
+    assert std.bytes.eq(sealed.view_of(),expected.view_of())
+    let wrong = NonceReservation.from_committed(identity,[4;4],12)?
+    let other = KeyIdentity.new([1;16],8)
+    let unchanged = std.bytes.Bytes.new()
+    unchanged.push_bytes(b"prefix")
+    let wrong_owner = ManagedKey128.new(Key128.from_bytes([8;16]),other)
+    defer ManagedKey128.destroy(move wrong_owner)
+    assert (try seal_reserved128(wrong_owner,move wrong,[],b"message",mut unchanged)) is .Err(.InvalidInput)
+    assert std.bytes.eq(unchanged.view_of(),b"prefix")
+}

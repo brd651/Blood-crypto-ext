@@ -1,0 +1,10 @@
+namespace blood_crypto_ext
+
+/// Fill the destination only after the provider returns the exact requested length.
+pub fn random_bytes(mut out: [u8]) needs { std.sys.Random } fails { CryptoError } {
+    if out.len() == 0 { return }
+    let random = std.sys.Random.bytes(out.len()) catch { _ => fail CryptoError.EntropyUnavailable }
+    defer std.crypto.Wipe.wipe_in_place(mut random)
+    if random.len() != out.len() { fail CryptoError.EntropyUnavailable }
+    let _ = std.slice.copy_bytes(mut out,random.view_of())
+}

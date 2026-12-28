@@ -1,0 +1,85 @@
+namespace blood_crypto_ext
+
+test "Linux entropy and generated key lifecycle" {
+    provide { std.sys.Random.Live } {
+        let out: [u8;32] = [0;32]
+        random_bytes(mut out)?
+        let key = Key256.generate()?
+        defer Key256.destroy(move key)
+        let nonce = Nonce.from_bytes([0;12])
+        let sealed = std.bytes.Bytes.new()
+        seal_key256(.ChaCha20Poly1305,key,nonce,[],b"test",mut sealed)?
+        let opened = std.bytes.Bytes.new()
+        open_key256(.ChaCha20Poly1305,key,nonce,[],sealed.view_of(),mut opened)?
+        assert std.bytes.eq(opened.view_of(),b"test")
+            std.mem.volatile_zero(mut out)
+    }
+}
+
+test "simulated entropy failure preserves caller buffer" {
+    provide { NoRandom } {
+        let out: [u8;32] = [0x55;32]
+        assert (try random_bytes(mut out)) is .Err(.EntropyUnavailable)
+        for b in out { assert b == 0x55 }
+    }
+}
+
+test "generated typed owners and cancelled streaming work" {
+    provide { std.sys.Random.Live } {
+        let key = Key128.generate()?
+        defer Key128.destroy(move key)
+        let seed = SigningSeed.generate()?
+        defer SigningSeed.destroy(move seed)
+        let state = MacState.new(.Sha256,b"public fixture")
+        state.update(b"partial")
+        MacState.destroy(move state)
+        let out = std.bytes.Bytes.new()
+        seal_key128(key,Nonce.from_bytes([1;12]),[],b"complete",mut out)?
+        assert out.view_of().len == 24
+        let sig = std.bytes.Bytes.new()
+        signing_sign(seed,b"complete",mut sig)
+        assert std.crypto.ed25519_verify_bytes(signing_public(seed),b"complete",sig.view_of()) is std.crypto.SignatureCheck.Valid
+    }
+}
+
+test "typed generation propagates entropy failure" {
+    provide { NoRandom } {
+        match try Key128.generate() {
+            .Ok(key) => { Key128.destroy(move key); assert false }
+            .Err(e) => assert e == .EntropyUnavailable
+        }
+        match try SigningSeed.generate() {
+            .Ok(seed) => { SigningSeed.destroy(move seed); assert false }
+            .Err(e) => assert e == .EntropyUnavailable
+        }
+    }
+}
+
+test "short entropy preserves destination and rejects all generated owners" {
+    provide { ShortRandom } {
+        let out: [u8;32] = [0x55;32]
+        assert (try random_bytes(mut out)) is .Err(.EntropyUnavailable)
+        for b in out { assert b == 0x55 }
+        {
+            match try Key256.generate() {
+                .Ok(key) => { Key256.destroy(move key); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+            match try Key128.generate() {
+                .Ok(key) => { Key128.destroy(move key); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+            match try SigningSeed.generate() {
+                .Ok(seed) => { SigningSeed.destroy(move seed); assert false }
+                .Err(e) => assert e == .EntropyUnavailable
+            }
+        }
+    }
+}
+
+priv layer NoRandom: std.sys.Random {
+    fn bytes(_n: u64) -> Vec<u8> fails { std.os.Errno } { fail std.os.Errno { code: std.os.EIO } }
+}
+priv layer ShortRandom: std.sys.Random {
+    fn bytes(_n: u64) -> Vec<u8> fails { std.os.Errno } { Vec.filled(1u64,0xa5u8) }
+}
