@@ -1,0 +1,8 @@
+namespace crypto_demo
+
+pub fn main() -> u8 {
+    let out: [u8;32] = [0;32]
+    blood_crypto.digest(blood_crypto.Hash.Sha256,b"abc",mut out) catch { _ => return 1 }
+    if out[0] != 0xba || out[31] != 0xad { return 2 }
+    0
+}
